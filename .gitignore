@@ -1,0 +1,7 @@
+/Desktop-*/
+/Installers-*/
+/dist/
+__pycache__/
+*.pyc
+/installer/patch
+/installer/patch.exe

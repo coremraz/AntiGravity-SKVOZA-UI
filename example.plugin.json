@@ -1,0 +1,14 @@
+{
+  "id": "studio",
+  "contributes": {
+    "contextMenus": [
+      {"id": "sceneFolder", "match": "*.blend", "title": "Показать сцену в Проводнике", "action": "reveal"}
+    ],
+    "dropHandlers": [
+      {"id": "sourceVideo", "match": "*.mov", "title": "Путь к исходнику", "action": "reference"}
+    ],
+    "subagentBadges": [
+      {"id": "provider", "match": "*claude*", "title": "Anthropic"}
+    ]
+  }
+}

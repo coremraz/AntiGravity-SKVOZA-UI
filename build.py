@@ -1,0 +1,174 @@
+"""Build a separate Windows Antigravity 2.39.0 desktop from the installed copy."""
+
+import argparse
+import hashlib
+import io
+import json
+import mmap
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import tempfile
+import zipfile
+
+from attachments import transform as patch_attachments
+from contributions import compile_registry
+from media import transform as patch_media
+from models import transform as patch_models
+
+HERE = Path(__file__).resolve().parent
+ASAR_HASH = "5648860bfb7c4ed5fca02c94a1f5bc3b373efd906c9b91f11eeab5b605610677"
+SERVER_HASH = "67081a795a188d8a6017a4cdf137e46d3b5cbe25393e4463021abe9c09010d13"
+UI_HASH = "e7d4992fa2388334a410049d29fc81c5bde46bfb22c9da3bbec53568c87b51a0"
+BLOCK = 4 * 1024 * 1024
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def file_hash(file):
+    with file.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def replace_once(text, old, new):
+    if text.count(old) != 1:
+        raise ValueError(f"Shell anchor missing or ambiguous: {old[:80]}")
+    return text.replace(old, new, 1)
+
+
+def patch_shell(raw, *, in_place=False):
+    _, header_size, _, json_size = struct.unpack_from("<4I", raw)
+    tree = json.loads(raw[16:16+json_size])
+    payload = bytearray(raw[8+header_size:])
+    dist = tree["files"]["dist"]["files"]
+
+    def store(name, data):
+        blob = data.encode("utf-8")
+        blocks = [digest(blob[i:i+BLOCK]) for i in range(0, len(blob), BLOCK)]
+        dist[name] = dict(size=len(blob), offset=str(len(payload)), integrity={
+            "algorithm": "SHA256", "hash": digest(blob), "blockSize": BLOCK, "blocks": blocks})
+        payload.extend(blob)
+
+    def edit(name, *changes):
+        entry = dist[name]
+        offset = int(entry["offset"])
+        text = payload[offset:offset+entry["size"]].decode("utf-8")
+        for before, after in changes:
+            text = replace_once(text, before, after)
+        store(name, text)
+
+    edit("languageServer.js", (
+        "            '--enable_sidecars',",
+        "            '--enable_sidecars',\n            ...(!wsl ? ['--web_bundle_path', "
+        "path_1.default.join(process.resourcesPath, 'local-ui')] : []),"))
+    edit("customScheme.js", ("protocol.registerSchemesAsPrivileged([",
+        "protocol.registerSchemesAsPrivileged([\n        { scheme: 'agy-local-preview', "
+        "privileges: { standard: true, secure: true, stream: true } },"))
+    main_changes = [(
+        "(0, customScheme_1.registerCustomSchemeHandlers)();",
+        "(0, customScheme_1.registerCustomSchemeHandlers)();\n    "
+        "require('./preview.cjs').registerFileActions(electron_1, {"
+        "isLocalHubTopFrame: utils_1.isLocalHubTopFrame, baseUrl: languageServer_1.getLsBaseUrl, "
+        "useWsl: wsl_1.getActiveWslDistro });")]
+    if not in_place:
+        main_changes.append((
+            "if (!electron_1.app.isDefaultProtocolClient(PROTOCOL, ...protocolClientArgs)) {\n"
+            "    electron_1.app.setAsDefaultProtocolClient(PROTOCOL, ...protocolClientArgs);\n}",
+            "// The installed application retains its OS protocol association."))
+    edit("main.js", *main_changes)
+    if not in_place:
+        edit("updater.js", *[(start, start + suffix) for start, suffix in [
+            ("function initAutoUpdater(isHeadless, settingsService) {", "\n    return; // Local copy."),
+            ("function checkForUpdates(isManual = false) {", "\n    return; // Update the installed application."),
+            ("async function quitAndInstall(isSilent = false) {", "\n    return; // No installer for this copy."),
+            ("function applyHostUpdate() {", "\n    return false; // Update the installed application."),
+        ]])
+    bridge = """if (process.isMainFrame) {
+        const fileCall = (action, path, option, root) =>
+            electron_1.ipcRenderer.invoke('local-ui:file', action, path, option, root);
+        electronNativeAPI.fileActions = {
+            inspect: (path, option) => fileCall('inspect', path, option),
+            openPreview: path => fileCall('preview', path),
+            open: path => navigator.userActivation.isActive
+                ? fileCall('open', path) : Promise.reject(Error('Select Open from the file menu')),
+            reveal: path => fileCall('reveal', path),
+            copyPath: (path, relative, root) => fileCall('copy', path, relative, root),
+        };
+    }
+    """
+    expose = "electron_1.contextBridge.exposeInMainWorld('electronNative', electronNativeAPI);"
+    edit("preload.js", (expose, bridge + expose))
+    for name in ("preview.cjs", "dimensions.cjs"):
+        store(name, (HERE/name).read_text(encoding="utf-8"))
+    header = json.dumps(tree, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    padded = (len(header) + 3) & ~3
+    return struct.pack("<4I", 4, padded+8, padded+4, len(header)) + header + bytes(padded-len(header)) + payload
+
+
+def embedded_bundle(file):
+    with file.open("rb") as source, mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        for match in re.finditer(rb"PK\x05\x06", data):
+            end = match.start()
+            if end + 22 > len(data):
+                continue
+            _, _, _, _, _, size, offset, comment = struct.unpack_from("<4s4H2IH", data, end)
+            begin = end-size-offset
+            if begin < 0 or data[begin:begin+4] != b"PK\x03\x04":
+                continue
+            candidate = io.BytesIO(data[begin:end+22+comment])
+            with zipfile.ZipFile(candidate) as archive:
+                if "main.js" in archive.namelist() and digest(archive.read("main.js")) == UI_HASH:
+                    return candidate
+    raise ValueError("The matching embedded UI bundle was not found")
+
+
+def patch_web(source, registry, output):
+    # The desktop server's directory handler preserves nested icon and language assets.
+    with zipfile.ZipFile(source) as original:
+        original.extractall(output)
+    main = output/"main.js"
+    text = patch_media(patch_models(patch_attachments(main.read_bytes().decode("utf-8"))))
+    main.write_bytes((registry + "\n" + text).encode("utf-8"))
+
+
+def build(install, target, manifests):
+    install, target = install.resolve(strict=True), target.resolve()
+    if target.exists() or target.is_relative_to(install) or install.is_relative_to(target):
+        raise ValueError("Choose a new output directory outside the installation")
+    asar = install/"resources"/"app.asar"
+    server = install/"resources"/"bin"/"language_server.exe"
+    raw = asar.read_bytes()
+    if digest(raw) != ASAR_HASH or file_hash(server) != SERVER_HASH:
+        raise ValueError("This patch supports the Windows Antigravity 2.39.0 build only")
+    shell = patch_shell(raw)
+    bundle = embedded_bundle(server)
+    registry = compile_registry(manifests)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".agy-build-") as temp:
+        stage = Path(temp)/"app"
+        shutil.copytree(install, stage, ignore=shutil.ignore_patterns("Uninstall Antigravity.exe"))
+        patch_web(bundle, registry, stage/"resources"/"local-ui")
+        (stage/"resources"/"app.asar").write_bytes(shell)
+        stage.rename(target)
+    return target/"Antigravity.exe"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--install", type=Path, default=Path(os.environ.get("LOCALAPPDATA", "."))/"Programs/antigravity")
+    parser.add_argument("--output", type=Path, default=HERE/"Desktop-2.39.0-r3")
+    parser.add_argument("--plugin", action="append", default=[], type=Path, help="Local UI contribution manifest")
+    args = parser.parse_args()
+    try:
+        exe = build(args.install, args.output, args.plugin)
+    except (OSError, ValueError, RuntimeError, KeyError) as exc:
+        parser.exit(1, f"Build stopped: {exc}\n")
+    print(f"Built: {exe}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+import importlib.util
+import os
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+import unittest
+
+
+PATCH = Path(__file__).parents[1] / "attachments.py"
+SPEC = importlib.util.spec_from_file_location("attachments", PATCH)
+assert SPEC and SPEC.loader
+attachments = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(attachments)
+
+
+def _ui_source(test: unittest.TestCase) -> str:
+    override = os.environ.get("AGY_TEST_UI")
+    if override:
+        return Path(override).read_text(encoding="utf-8")
+
+    server = (
+        Path(os.environ.get("LOCALAPPDATA", ""))
+        / "Programs"
+        / "antigravity"
+        / "resources"
+        / "bin"
+        / "language_server.exe"
+    )
+    if not server.is_file():
+        test.skipTest("Set AGY_TEST_UI or install Antigravity 2.39.0 for bundle syntax checking")
+
+    patch_root = str(PATCH.parents[0])
+    sys.path.insert(0, patch_root)
+    try:
+        build_spec = importlib.util.spec_from_file_location("agy_build", PATCH.parents[0] / "build.py")
+        assert build_spec and build_spec.loader
+        build = importlib.util.module_from_spec(build_spec)
+        build_spec.loader.exec_module(build)
+    finally:
+        sys.path.remove(patch_root)
+    archive_bytes = build.embedded_bundle(server)
+    archive_bytes.seek(0)
+    with zipfile.ZipFile(archive_bytes) as archive:
+        return archive.read("main.js").decode("utf-8")
+
+
+class AttachmentPatchTests(unittest.TestCase):
+    def test_actual_bundle_is_syntactically_valid_after_transform(self) -> None:
+        bundle = _ui_source(self)
+        patched = attachments.transform(bundle)
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".js", encoding="utf-8", delete=False
+        ) as output:
+            output.write(patched)
+            output_path = Path(output.name)
+        try:
+            checked = subprocess.run(
+                ["node", "--check", str(output_path)], capture_output=True, text=True
+            )
+        finally:
+            output_path.unlink(missing_ok=True)
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+
+    def test_selector_creates_path_mentions_without_file_reads_or_uploads(self) -> None:
+        bundle = _ui_source(self)
+        codecs = bundle[bundle.index("var IZa="):bundle.index("function c_a(a,b=")]
+        native_mention = bundle[bundle.index("function N2a(a,b)"):bundle.index("var O2a=a=>")]
+        start = bundle.index("bo=(0,F.useCallback)(Ub=>") + len("bo=(0,F.useCallback)(")
+        handle_paths = bundle[start:bundle.index(",[mr,jn,Ac])",start)]
+        harness = Path(__file__).with_name("attachments.test.cjs").read_text(encoding="utf-8")
+        for name, value in [("CODECS",codecs),("MENTION",native_mention),("HANDLE",handle_paths),
+                            ("RUNTIME",attachments._PATH_SELECTOR),("DROP",attachments._ROUTED_DROP)]:
+            harness = harness.replace("/*"+name+"*/",value)
+        result = subprocess.run(["node","-"],input=harness,capture_output=True,text=True,encoding="utf-8")
+        self.assertEqual(result.returncode,0,result.stderr)
+
+    def test_transform_rejects_drifted_bundle(self) -> None:
+        with self.assertRaisesRegex(attachments.AttachmentPatchError, "requires the unmodified"):
+            attachments.transform("not the shipped bundle")
