@@ -4,6 +4,18 @@
 
 An unofficial patch for **Antigravity Desktop 2.39.0**. It adds a file menu to chat, lets you attach large local files by path, and shows which model ran a subagent. Download one archive to install. Python and Go are only needed for development.
 
+## 💛 Support the author
+
+A **SKVOZA VPN** subscription helps fund development of this patch. It includes unlimited VPN traffic, servers for accessing Google Gemini, and a separate data allowance for connections on networks restricted by allowlists.
+
+[**Get a subscription**](https://skvoza.online/buy) · [**Try it free on Telegram**](https://t.me/SkvozaBot) · [Author on Telegram · @cors_ai](https://t.me/cors_ai)
+
+You can also support the project directly with **USDT on Ethereum (ERC-20)**.
+
+```text
+0xa27E0ABB5d839eBdf72B714682c489DE5447965b
+```
+
 ![File context menu in Antigravity’s dark theme](menu-r3.png)
 
 ## Download and install
