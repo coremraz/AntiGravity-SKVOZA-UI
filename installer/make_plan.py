@@ -1,4 +1,4 @@
-"""Compile copy/literal deltas from verified stock releases. No application binary is distributed."""
+"""Compile shell edits and a renderer delta from the reference releases."""
 import base64
 import difflib
 import gzip
@@ -6,9 +6,7 @@ import io
 import itertools
 import json
 import mmap
-import os
 from pathlib import Path
-import struct
 import sys
 import zipfile
 
@@ -21,43 +19,23 @@ def lit(data):
     return {"data": base64.b64encode(data).decode("ascii")}
 
 
-def edits(before, after, offset=0):
+def edits(before, after):
     left, right = before.splitlines(True), after.splitlines(True)
     pos = list(itertools.accumulate(map(len,left),initial=0))
     ops = []
     for kind,a,b,c,d in difflib.SequenceMatcher(None,left,right).get_opcodes():
         if kind == "equal":
-            ops.append({"start":offset+pos[a],"size":pos[b]-pos[a]})
+            ops.append({"start":pos[a],"size":pos[b]-pos[a]})
         elif kind != "delete":
             ops.append(lit(b"".join(right[c:d])))
-    return ops
-
-
-def header(data):
-    _,h,_,n = struct.unpack_from("<4I",data)
-    return 8+h,json.loads(data[16:16+n])["files"]["dist"]["files"]
-
-
-def shell_delta(raw, patched):
-    begin, old = header(raw)
-    end, new = header(patched)
-    ops = [lit(patched[:end]), {"start":begin,"size":len(raw)-begin}]
-    for name,e in sorted(new.items(), key=lambda item:int(item[1].get("offset",0))):
-        start = end+int(e.get("offset",0))
-        if start < end+len(raw)-begin: continue
-        chunk = patched[start:start+e["size"]]
-        if name in old:
-            orig = begin+int(old[name]["offset"])
-            ops += edits(raw[orig:orig+old[name]["size"]],chunk,orig)
-        else:
-            ops.append(lit(chunk))
     return ops
 
 
 def make(stock, platforms):
     raw = (stock/"app.asar").read_bytes()
     assert build.digest(raw)==build.ASAR_HASH
-    shell = build.patch_shell(raw,in_place=True)
+    rules = build.shell_rules(in_place=True)
+    modules = {name: (ROOT/name).read_text(encoding="utf-8") for name in ("preview.cjs", "dimensions.cjs")}
     bundle = build.embedded_bundle(stock/"bin/language_server.exe").getvalue()
     with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
         before = archive.read("main.js")
@@ -72,11 +50,10 @@ def make(stock, platforms):
             start = data.find(bundle)
             if start < 0: raise ValueError(f"Renderer differs in {directory}")
             locations.append(start)
-    plan = dict(stock=build.ASAR_HASH,shell=build.digest(shell),ui=build.digest(before),patchedUI=build.digest(after),
-                archive=build.digest(bundle),archiveSize=len(bundle),offsets=sorted(set(locations)),
-                asarOps=shell_delta(raw,shell),uiOps=edits(before,after))
-    for src,expected,ops in [(raw,shell,plan["asarOps"]),(before,after,plan["uiOps"])]:
-        assert b"".join(base64.b64decode(op["data"]) if "data" in op else src[op["start"]:op["start"]+op["size"]] for op in ops)==expected
+    plan = dict(shellRules=rules,modules=modules,ui=build.digest(before),patchedUI=build.digest(after),
+                archive=build.digest(bundle),archiveSize=len(bundle),archivePrefix=base64.b64encode(bundle[:64]).decode("ascii"),offsets=sorted(set(locations)),
+                uiOps=edits(before,after))
+    assert b"".join(base64.b64decode(op["data"]) if "data" in op else before[op["start"]:op["start"]+op["size"]] for op in plan["uiOps"]) == after
     (ROOT/"installer/plan.json.gz").write_bytes(gzip.compress(json.dumps(plan,separators=(",",":")).encode(),mtime=0))
 
 

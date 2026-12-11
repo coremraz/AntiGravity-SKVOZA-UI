@@ -20,7 +20,6 @@ from models import transform as patch_models
 
 HERE = Path(__file__).resolve().parent
 ASAR_HASH = "5648860bfb7c4ed5fca02c94a1f5bc3b373efd906c9b91f11eeab5b605610677"
-SERVER_HASH = "67081a795a188d8a6017a4cdf137e46d3b5cbe25393e4463021abe9c09010d13"
 UI_HASH = "e7d4992fa2388334a410049d29fc81c5bde46bfb22c9da3bbec53568c87b51a0"
 BLOCK = 4 * 1024 * 1024
 
@@ -40,32 +39,17 @@ def replace_once(text, old, new):
     return text.replace(old, new, 1)
 
 
-def patch_shell(raw, *, in_place=False):
-    _, header_size, _, json_size = struct.unpack_from("<4I", raw)
-    tree = json.loads(raw[16:16+json_size])
-    payload = bytearray(raw[8+header_size:])
-    dist = tree["files"]["dist"]["files"]
+def shell_rules(*, in_place):
+    rules = {}
 
-    def store(name, data):
-        blob = data.encode("utf-8")
-        blocks = [digest(blob[i:i+BLOCK]) for i in range(0, len(blob), BLOCK)]
-        dist[name] = dict(size=len(blob), offset=str(len(payload)), integrity={
-            "algorithm": "SHA256", "hash": digest(blob), "blockSize": BLOCK, "blocks": blocks})
-        payload.extend(blob)
+    def add(name, *changes):
+        rules[name] = [dict(before=before, after=after) for before, after in changes]
 
-    def edit(name, *changes):
-        entry = dist[name]
-        offset = int(entry["offset"])
-        text = payload[offset:offset+entry["size"]].decode("utf-8")
-        for before, after in changes:
-            text = replace_once(text, before, after)
-        store(name, text)
-
-    edit("languageServer.js", (
-        "            '--enable_sidecars',",
-        "            '--enable_sidecars',\n            ...(!wsl ? ['--web_bundle_path', "
+    add("languageServer.js", (
+        "'--enable_sidecars',",
+        "'--enable_sidecars',\n            ...(!wsl ? ['--web_bundle_path', "
         "path_1.default.join(process.resourcesPath, 'local-ui')] : []),"))
-    edit("customScheme.js", ("protocol.registerSchemesAsPrivileged([",
+    add("customScheme.js", ("protocol.registerSchemesAsPrivileged([",
         "protocol.registerSchemesAsPrivileged([\n        { scheme: 'agy-local-preview', "
         "privileges: { standard: true, secure: true, stream: true } },"))
     main_changes = [(
@@ -79,9 +63,9 @@ def patch_shell(raw, *, in_place=False):
             "if (!electron_1.app.isDefaultProtocolClient(PROTOCOL, ...protocolClientArgs)) {\n"
             "    electron_1.app.setAsDefaultProtocolClient(PROTOCOL, ...protocolClientArgs);\n}",
             "// The installed application retains its OS protocol association."))
-    edit("main.js", *main_changes)
+    add("main.js", *main_changes)
     if not in_place:
-        edit("updater.js", *[(start, start + suffix) for start, suffix in [
+        add("updater.js", *[(start, start + suffix) for start, suffix in [
             ("function initAutoUpdater(isHeadless, settingsService) {", "\n    return; // Local copy."),
             ("function checkForUpdates(isManual = false) {", "\n    return; // Update the installed application."),
             ("async function quitAndInstall(isSilent = false) {", "\n    return; // No installer for this copy."),
@@ -101,7 +85,39 @@ def patch_shell(raw, *, in_place=False):
     }
     """
     expose = "electron_1.contextBridge.exposeInMainWorld('electronNative', electronNativeAPI);"
-    edit("preload.js", (expose, bridge + expose))
+    add("preload.js", (expose, bridge + expose))
+    return rules
+
+
+def patch_shell(raw, *, in_place=False):
+    _, header_size, _, json_size = struct.unpack_from("<4I", raw)
+    tree = json.loads(raw[16:16+json_size])
+    payload = bytearray(raw[8+header_size:])
+    dist = tree["files"]["dist"]["files"]
+    manifest = tree["files"]["package.json"]
+    start = int(manifest["offset"])
+    version = json.loads(payload[start:start+manifest["size"]]).get("version")
+    if version != "2.39.0":
+        raise ValueError(f"Antigravity App version {version!r}; this patch targets 2.39.0")
+    for name in ("preview.cjs", "dimensions.cjs"):
+        if name in dist:
+            raise ValueError(f"dist/{name} already exists; check for a previous patch")
+
+    def store(name, data):
+        blob = data.encode("utf-8")
+        blocks = [digest(blob[i:i+BLOCK]) for i in range(0, len(blob), BLOCK)]
+        dist.setdefault(name, {}).update(size=len(blob), offset=str(len(payload)), integrity={
+            "algorithm": "SHA256", "hash": digest(blob), "blockSize": BLOCK, "blocks": blocks})
+        payload.extend(blob)
+
+    for name, changes in shell_rules(in_place=in_place).items():
+        entry = dist[name]
+        offset = int(entry["offset"])
+        text = payload[offset:offset+entry["size"]].decode("utf-8")
+        for change in changes:
+            text = replace_once(text, change["before"], change["after"])
+        store(name, text)
+
     for name in ("preview.cjs", "dimensions.cjs"):
         store(name, (HERE/name).read_text(encoding="utf-8"))
     header = json.dumps(tree, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
@@ -142,8 +158,6 @@ def build(install, target, manifests):
     asar = install/"resources"/"app.asar"
     server = install/"resources"/"bin"/"language_server.exe"
     raw = asar.read_bytes()
-    if digest(raw) != ASAR_HASH or file_hash(server) != SERVER_HASH:
-        raise ValueError("This patch supports the Windows Antigravity 2.39.0 build only")
     shell = patch_shell(raw)
     bundle = embedded_bundle(server)
     registry = compile_registry(manifests)

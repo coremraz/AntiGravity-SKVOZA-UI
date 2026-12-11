@@ -88,22 +88,14 @@ func receiptAt(state, root string) (receipt, error) {
 	}
 	return r, nil
 }
-func validStock(root string, p *release) error {
-	asar := filepath.Join(resources(root), "app.asar")
-	s, e := fileHash(asar)
-	if e != nil {
-		return e
-	}
-	if s == p.Shell {
-		return fmt.Errorf("The SKVOZA UI patch is already present at %s. No installer receipt was found. Check the path to your original Antigravity installation before running Install or Uninstall", root)
-	}
+func checkCompatible(root string, p *release) error {
 	if _, e := os.Lstat(filepath.Join(resources(root), "local-ui")); e == nil {
 		return fmt.Errorf("A local-ui folder already exists at %s. Check whether you selected an earlier patched copy. Use --app to select your original installation", root)
 	} else if !os.IsNotExist(e) {
 		return e
 	}
-	if s != p.Stock {
-		return unsupportedShell(root, asar, s, p.Stock)
+	if _, e := patchedShellAt(root, p); e != nil {
+		return e
 	}
 	f, e := os.Open(server(root))
 	if e != nil {
@@ -121,14 +113,7 @@ func validStock(root string, p *release) error {
 }
 func modify(root string, p *release, identity string) error {
 	asar := filepath.Join(resources(root), "app.asar")
-	old, e := os.ReadFile(asar)
-	if e != nil {
-		return e
-	}
-	if hash(old) != p.Stock {
-		return fmt.Errorf("unexpected staged app.asar")
-	}
-	patched, e := delta(old, p.AsarOps, p.Shell)
+	patched, e := patchedShellAt(root, p)
 	if e != nil {
 		return e
 	}
@@ -153,7 +138,7 @@ func modify(root string, p *release, identity string) error {
 	return nil
 }
 func install(root string, p *release, identity string) error {
-	if e := validStock(root, p); e != nil {
+	if e := checkCompatible(root, p); e != nil {
 		return e
 	}
 	if runtime.GOOS == "darwin" {
@@ -166,7 +151,7 @@ func install(root string, p *release, identity string) error {
 	if e := ensureClosed(root); e != nil {
 		return e
 	}
-	fmt.Println("Preparing a local backup and verifying the patched application…")
+	fmt.Println("Preparing a local backup and verifying the patched applicationвЂ¦")
 	dir, e := os.MkdirTemp(filepath.Dir(root), ".agy-ui-stage-")
 	if e != nil {
 		return e

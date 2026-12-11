@@ -94,10 +94,10 @@ func run(args []string) (string, error) {
 			return "No UI patch backup for " + root, nil
 		}
 		if mode == "check" {
-			if e = validStock(root, p); e != nil {
+			if e = checkCompatible(root, p); e != nil {
 				return "", e
 			}
-			return "Compatible stock Antigravity Desktop 2.39.0: " + root, nil
+			return "Compatible Antigravity Desktop 2.39.0: " + root, nil
 		}
 		fmt.Println("Checking installation:", root)
 		if e = install(root, p, *identity); e != nil {

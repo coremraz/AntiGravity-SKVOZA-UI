@@ -5,11 +5,11 @@
 ## Установка
 
 1. Найдите папку официального **Antigravity Desktop 2.39.0**. Внутри должны быть исполняемый файл `antigravity` и `resources/app.asar`. Архив патча подходит для x86_64 и aarch64. Нужны права записи в родительский каталог приложения и место ещё для одной копии.
-2. Скачайте `AntiGravity-SKVOZA-UI-2.39.0-r4-Linux.tar.gz`. Откройте терминал в папке загрузки и распакуйте архив отдельно от самого приложения. [Скачать архив](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r4/AntiGravity-SKVOZA-UI-2.39.0-r4-Linux.tar.gz)
+2. Скачайте `AntiGravity-SKVOZA-UI-2.39.0-r5-Linux.tar.gz`. Откройте терминал в папке загрузки и распакуйте архив отдельно от самого приложения. [Скачать архив](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r5/AntiGravity-SKVOZA-UI-2.39.0-r5-Linux.tar.gz)
 
    ```sh
-   tar -xzf AntiGravity-SKVOZA-UI-2.39.0-r4-Linux.tar.gz
-   cd AntiGravity-SKVOZA-UI-2.39.0-r4-Linux
+   tar -xzf AntiGravity-SKVOZA-UI-2.39.0-r5-Linux.tar.gz
+   cd AntiGravity-SKVOZA-UI-2.39.0-r5-Linux
    ```
 
 3. Сохраните работу и полностью завершите Antigravity, включая процесс в системном трее. Выполните `./Install.sh`. Если вы распаковали клиент в собственную папку, сразу укажите её. Замените путь в примере на свой.

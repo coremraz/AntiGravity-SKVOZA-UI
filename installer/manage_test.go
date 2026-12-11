@@ -88,7 +88,7 @@ func TestUnknownSource(t *testing.T) {
 		t.Fatal("invalid delta accepted")
 	}
 	p, e := payload()
-	if e != nil || len(p.Stock) != 64 || len(p.Offsets) < 3 {
+	if e != nil || len(p.ShellRules) != 4 || len(p.Modules) != 2 || len(p.Offsets) < 3 {
 		t.Fatal("missing verified release data", e)
 	}
 }

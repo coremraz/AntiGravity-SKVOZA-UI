@@ -22,10 +22,13 @@ type edit struct {
 	Data        []byte
 }
 type release struct {
-	Stock, Shell, UI, PatchedUI, Archive string
-	ArchiveSize                          int64
-	Offsets                              []int64
-	AsarOps, UIOps                       []edit
+	ShellRules             map[string][]replacement
+	Modules                map[string]string
+	UI, PatchedUI, Archive string
+	ArchiveSize            int64
+	ArchivePrefix          []byte
+	Offsets                []int64
+	UIOps                  []edit
 }
 
 func payload() (*release, error) {
@@ -67,11 +70,11 @@ func delta(src []byte, ops []edit, want string) ([]byte, error) {
 	return dst.Bytes(), nil
 }
 func stockArchive(f *os.File, p *release) (*zip.Reader, error) {
-	for _, offset := range p.Offsets {
+	tryOffset := func(offset int64) (*zip.Reader, error) {
 		r := io.NewSectionReader(f, offset, p.ArchiveSize)
 		var magic [4]byte
 		if _, err := r.ReadAt(magic[:], 0); err != nil || string(magic[:]) != "PK\x03\x04" {
-			continue
+			return nil, nil
 		}
 		h := sha256.New()
 		if _, err := io.Copy(h, r); err != nil {
@@ -80,8 +83,41 @@ func stockArchive(f *os.File, p *release) (*zip.Reader, error) {
 		if fmt.Sprintf("%x", h.Sum(nil)) == p.Archive {
 			return zip.NewReader(io.NewSectionReader(f, offset, p.ArchiveSize), p.ArchiveSize)
 		}
+		return nil, nil
 	}
-	return nil, fmt.Errorf("unsupported embedded interface; expected stock Antigravity Desktop 2.39.0")
+	for _, offset := range p.Offsets {
+		if z, err := tryOffset(offset); z != nil || err != nil {
+			return z, err
+		}
+	}
+	// A repackaged language server can contain the same UI at a different offset.
+	prefix := p.ArchivePrefix
+	if len(prefix) == 0 || len(prefix) > 1024 {
+		return nil, fmt.Errorf("invalid UI archive search prefix")
+	}
+	buf := make([]byte, 1<<20)
+	for offset := int64(0); ; {
+		n, err := f.ReadAt(buf, offset)
+		if err != nil && err != io.EOF {
+			return nil, err
+		}
+		for start := 0; start+len(prefix) <= n; {
+			pos := bytes.Index(buf[start:n], prefix)
+			if pos < 0 {
+				break
+			}
+			start += pos
+			if z, e := tryOffset(offset + int64(start)); z != nil || e != nil {
+				return z, e
+			}
+			start++
+		}
+		if err == io.EOF {
+			break
+		}
+		offset += int64(n - len(prefix) + 1)
+	}
+	return nil, fmt.Errorf("the embedded Antigravity 2.39.0 interface required by the UI patch was not found in %s", f.Name())
 }
 func renderTo(z *zip.Reader, out string, p *release) error {
 	if err := os.Mkdir(out, 0755); err != nil {

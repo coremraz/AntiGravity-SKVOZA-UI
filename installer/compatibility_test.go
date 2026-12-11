@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/binary"
 	"fmt"
@@ -9,6 +10,100 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestPatchRepackedShell(t *testing.T) {
+	p, err := payload()
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := parseShell(testAsar(t, "2.39.0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]any{"external.node": map[string]any{"unpacked": true, "size": 123}}
+	original.files["dist"] = map[string]any{"files": files}
+	for name, rules := range p.ShellRules {
+		lines := []string{"// existing downstream change"}
+		for _, rule := range rules {
+			lines = append(lines, rule.Before)
+		}
+		entry := map[string]any{"executable": true}
+		files[name] = entry
+		original.store(entry, []byte(strings.Join(lines, "\r\n")))
+	}
+	raw, err := original.encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	patched, err := patchShell(raw, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := parseShell(patched)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets := got.files["dist"].(map[string]any)["files"].(map[string]any)
+	if targets["external.node"].(map[string]any)["unpacked"] != true {
+		t.Fatal("unpacked entry lost")
+	}
+	for name, rules := range p.ShellRules {
+		entry, data, err := got.read(targets, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if entry["executable"] != true || !bytes.Contains(data, []byte("// existing downstream change")) || entry["integrity"].(map[string]any)["hash"] != hash(data) {
+			t.Fatalf("lost changes, metadata, or integrity for %s", name)
+		}
+		for _, rule := range rules {
+			if bytes.Count(data, []byte(rule.After)) != 1 {
+				t.Fatalf("missing edit in %s", name)
+			}
+		}
+	}
+	for name, src := range p.Modules {
+		_, data, err := got.read(targets, name)
+		if err != nil || string(data) != src {
+			t.Fatalf("incorrect module %s", name)
+		}
+	}
+	if _, err := patchShell(patched, p); err == nil {
+		t.Fatal("double patch accepted")
+	}
+}
+
+func TestRelocatedRenderer(t *testing.T) {
+	var buf bytes.Buffer
+	writer := zip.NewWriter(&buf)
+	w, err := writer.Create("main.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = w.Write([]byte("test")); err != nil {
+		t.Fatal(err)
+	}
+	if err = writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	bundle := buf.Bytes()
+	p := &release{Offsets: []int64{0}, ArchivePrefix: bundle[:32], ArchiveSize: int64(len(bundle)), Archive: hash(bundle)}
+	path := filepath.Join(t.TempDir(), "server")
+	if err = os.WriteFile(path, append(make([]byte, (1<<20)-8), bundle...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if z, err := stockArchive(f, p); err != nil || len(z.File) != 1 {
+		t.Fatal("relocated bundle missed", err)
+	}
+	p.Archive = hash([]byte("different UI"))
+	if _, err = stockArchive(f, p); err == nil {
+		t.Fatal("unrelated bundle accepted")
+	}
+}
 
 func testAsar(t *testing.T, version string) []byte {
 	t.Helper()
@@ -31,12 +126,12 @@ func TestIncompatibleInstallStopsBeforeBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		label, version, guidance string
-		data                     []byte
+		label, guidance string
+		data            []byte
 	}{
-		{"same version", "2.39.0", "version matches", testAsar(t, "2.39.0")},
-		{"other version", "2.38.0", "built for your version", testAsar(t, "2.38.0")},
-		{"truncated archive", "unknown", "official Antigravity App", []byte("damaged")},
+		{"missing entry points", "missing dist/", testAsar(t, "2.39.0")},
+		{"other version", "2.38.0", testAsar(t, "2.38.0")},
+		{"truncated archive", "truncated ASAR", []byte("damaged")},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			root := filepath.Join(t.TempDir(), "Antigravity")
@@ -51,7 +146,7 @@ func TestIncompatibleInstallStopsBeforeBackup(t *testing.T) {
 			if err == nil {
 				t.Fatal("incompatible installation accepted")
 			}
-			for _, detail := range []string{root, "Version in app.asar: " + tc.version, hash(tc.data), p.Stock, tc.guidance, stockReleaseURL} {
+			for _, detail := range []string{root, tc.guidance} {
 				if !strings.Contains(err.Error(), detail) {
 					t.Errorf("missing %q in %v", detail, err)
 				}

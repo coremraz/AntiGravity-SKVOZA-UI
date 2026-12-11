@@ -70,7 +70,7 @@ def build_archives():
                 items[action.title()+ext]=(script.encode(),0o755)
             for arch in ("amd64","arm64"):
                 items["bin/patch-"+arch+(".exe" if system=="windows" else "")]=(bins[system,arch],0o755)
-            prefix=PRODUCT+"-2.39.0-r4-"+label
+            prefix=PRODUCT+"-2.39.0-r5-"+label
             if system=="linux":
                 path=OUT/(prefix+".tar.gz")
                 with tarfile.open(path,"w:gz") as t:
