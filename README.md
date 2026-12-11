@@ -22,11 +22,13 @@
 
 | Система | Архив для x64 и ARM64 | Пошаговая инструкция |
 |---|---|---|
-| Windows | [Скачать ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r3/AntiGravity-SKVOZA-UI-2.39.0-r3-Windows.zip) | [Windows на русском](docs/windows.ru.md) |
-| macOS | [Скачать ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r3/AntiGravity-SKVOZA-UI-2.39.0-r3-macOS.zip) | [macOS на русском](docs/macos.ru.md) |
-| Linux | [Скачать TAR.GZ](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r3/AntiGravity-SKVOZA-UI-2.39.0-r3-Linux.tar.gz) | [Linux на русском](docs/linux.ru.md) |
+| Windows | [Скачать ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r4/AntiGravity-SKVOZA-UI-2.39.0-r4-Windows.zip) | [Windows на русском](docs/windows.ru.md) |
+| macOS | [Скачать ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r4/AntiGravity-SKVOZA-UI-2.39.0-r4-macOS.zip) | [macOS на русском](docs/macos.ru.md) |
+| Linux | [Скачать TAR.GZ](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r4/AntiGravity-SKVOZA-UI-2.39.0-r4-Linux.tar.gz) | [Linux на русском](docs/linux.ru.md) |
 
 Архив содержит установщик, деинсталлятор и инструкции на двух языках. Установщик сохраняет исходную папку рядом с приложением. Перед официальным обновлением Antigravity восстановите оригинал через `Uninstall`. Другие версии клиента и отдельное приложение Antigravity IDE этим выпуском не поддерживаются.
+
+Если Windows сообщает `unsupported or already modified app.asar`, распакуйте архив r4 и дважды щёлкните `Check.cmd`. Сверьте выбранную папку и версию с [инструкцией для Windows](docs/windows.ru.md#если-установщик-нашёл-другую-копию).
 
 **Для macOS** потребуется действующий сертификат Apple Development или Developer ID Application с приватным ключом в Связке ключей. Установка и откат проверены на Windows x64 и Linux x64. Для Mac сверены исходные пакеты Intel и Apple Silicon. Запуск на самом Mac пока не проверен.
 
@@ -37,4 +39,4 @@
 - Откройте изображение в основном чате — оно появится в правой панели. Во вкладке субагента наведение показывает миниатюру, клик открывает QuickLook, а Esc возвращает к прежнему месту. Колесо меняет масштаб, левая кнопка перемещает изображение.
 - Посмотрите на бейдж в карточке и на вкладке субагента. Он показывает модель по данным состоявшейся генерации. `≠` отмечает отличие семейства от родителя, `↻` — смену модели в доступных шагах. Пока имя неизвестно, видно «Модель не указана».
 
-Для изменения патча и сборки установщиков есть [руководство по сборке](docs/build.md). Контрольные суммы опубликованы вместе с [выпуском r3](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.39.0-r3).
+Для изменения патча и сборки установщиков есть [руководство по сборке](docs/build.md). Контрольные суммы опубликованы вместе с [выпуском r4](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.39.0-r4).

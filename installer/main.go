@@ -99,7 +99,7 @@ func run(args []string) (string, error) {
 			}
 			return "Compatible stock Antigravity Desktop 2.39.0: " + root, nil
 		}
-		fmt.Println("Preparing a local backup and verifying the patched application…")
+		fmt.Println("Checking installation:", root)
 		if e = install(root, p, *identity); e != nil {
 			return "", e
 		}

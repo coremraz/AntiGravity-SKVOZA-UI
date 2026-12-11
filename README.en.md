@@ -22,11 +22,13 @@ You can also support the project directly with **USDT on Ethereum (ERC-20)**.
 
 | Platform | Download for x64 and ARM64 | Step-by-step guide |
 |---|---|---|
-| Windows | [Download ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r3/AntiGravity-SKVOZA-UI-2.39.0-r3-Windows.zip) | [Windows in English](docs/windows.en.md) |
-| macOS | [Download ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r3/AntiGravity-SKVOZA-UI-2.39.0-r3-macOS.zip) | [macOS in English](docs/macos.en.md) |
-| Linux | [Download TAR.GZ](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r3/AntiGravity-SKVOZA-UI-2.39.0-r3-Linux.tar.gz) | [Linux in English](docs/linux.en.md) |
+| Windows | [Download ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r4/AntiGravity-SKVOZA-UI-2.39.0-r4-Windows.zip) | [Windows in English](docs/windows.en.md) |
+| macOS | [Download ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r4/AntiGravity-SKVOZA-UI-2.39.0-r4-macOS.zip) | [macOS in English](docs/macos.en.md) |
+| Linux | [Download TAR.GZ](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r4/AntiGravity-SKVOZA-UI-2.39.0-r4-Linux.tar.gz) | [Linux in English](docs/linux.en.md) |
 
 Each archive includes an installer, an uninstaller, and both language guides. The installer saves the original application directory alongside the installation. Run `Uninstall` to restore it before an official Antigravity update. Other client versions and the separate Antigravity IDE application are unsupported in this release.
+
+If Windows reports `unsupported or already modified app.asar`, extract the r4 archive and double-click `Check.cmd`. Compare the selected path and version with the [Windows troubleshooting guide](docs/windows.en.md#select-a-particular-installation).
 
 **macOS** requires a valid Apple Development or Developer ID Application certificate with its private key in Keychain. Installation and rollback were tested on Windows x64 and Linux x64. The Intel and Apple Silicon packages were checked against the stock Mac release. Execution on a Mac has not yet been verified.
 
@@ -37,4 +39,4 @@ Each archive includes an installer, an uninstaller, and both language guides. Th
 - Click an image in the main chat to use the right panel. In a subagent tab, hover for a thumbnail, click for QuickLook, and press Esc to return to the same spot. Scroll to zoom and drag with the left mouse button to pan.
 - Check the badge on the subagent card and tab. It uses recorded generation metadata. `≠` marks a different model family from the parent, and `↻` marks a model switch in the available steps. While the model is unknown, the current UI displays “Модель не указана” (model not reported).
 
-See the [build guide](docs/build.md) to modify the patch or rebuild the installers. Checksums are included in [release r3](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.39.0-r3).
+See the [build guide](docs/build.md) to modify the patch or rebuild the installers. Checksums are included in [release r4](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.39.0-r4).

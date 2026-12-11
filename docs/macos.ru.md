@@ -14,7 +14,7 @@ security find-identity -v -p codesigning
 
 ## Установка
 
-1. Скачайте и полностью распакуйте `AntiGravity-SKVOZA-UI-2.39.0-r3-macOS.zip`, например в «Загрузки». Разместите установщик вне `Antigravity.app`. [Скачать архив](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r3/AntiGravity-SKVOZA-UI-2.39.0-r3-macOS.zip)
+1. Скачайте и полностью распакуйте `AntiGravity-SKVOZA-UI-2.39.0-r4-macOS.zip`, например в «Загрузки». Разместите установщик вне `Antigravity.app`. [Скачать архив](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r4/AntiGravity-SKVOZA-UI-2.39.0-r4-macOS.zip)
 2. Сохраните работу и завершите Antigravity через **⌘Q** или **Quit Antigravity**. Для установки нужны права записи в папку, содержащую `Antigravity.app`, и место ещё для одной копии приложения.
 3. Откройте `Install.command` в Finder. Установщик ищет приложение в `/Applications` и `~/Applications`, выбирает подходящий сертификат, подписывает изменённую копию и проверяет подпись до замены.
 4. После сообщения `UI patch installed` откройте Antigravity из папки «Программы». Нажмите правой кнопкой на локальную ссылку в чате и найдите **Show in Finder**. Из-за смены подписи macOS может повторно запросить разрешения.

@@ -84,7 +84,7 @@ func appPath(given string) (string, error) {
 			return root, nil
 		}
 	}
-	return "", fmt.Errorf("Antigravity Desktop not found. Use --app with the installed application directory (.app on macOS)")
+	return "", fmt.Errorf("Antigravity App installation not found. Use --app with the installed application directory (.app on macOS). Antigravity IDE is a separate product. Official App download: %s", stockReleaseURL)
 }
 func regular(s string) bool { i, e := os.Stat(s); return e == nil && i.Mode().IsRegular() }
 func exists(s string) bool  { _, e := os.Lstat(s); return !os.IsNotExist(e) }

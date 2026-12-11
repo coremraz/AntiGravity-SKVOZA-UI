@@ -89,15 +89,21 @@ func receiptAt(state, root string) (receipt, error) {
 	return r, nil
 }
 func validStock(root string, p *release) error {
-	if _, e := os.Lstat(filepath.Join(resources(root), "local-ui")); !os.IsNotExist(e) {
-		return fmt.Errorf("local-ui is already present in this installation")
-	}
-	s, e := fileHash(filepath.Join(resources(root), "app.asar"))
+	asar := filepath.Join(resources(root), "app.asar")
+	s, e := fileHash(asar)
 	if e != nil {
 		return e
 	}
+	if s == p.Shell {
+		return fmt.Errorf("The SKVOZA UI patch is already present at %s. No installer receipt was found. Check the path to your original Antigravity installation before running Install or Uninstall", root)
+	}
+	if _, e := os.Lstat(filepath.Join(resources(root), "local-ui")); e == nil {
+		return fmt.Errorf("A local-ui folder already exists at %s. Check whether you selected an earlier patched copy. Use --app to select your original installation", root)
+	} else if !os.IsNotExist(e) {
+		return e
+	}
 	if s != p.Stock {
-		return fmt.Errorf("unsupported or already modified app.asar; stock Antigravity Desktop 2.39.0 is required")
+		return unsupportedShell(root, asar, s, p.Stock)
 	}
 	f, e := os.Open(server(root))
 	if e != nil {
@@ -160,6 +166,7 @@ func install(root string, p *release, identity string) error {
 	if e := ensureClosed(root); e != nil {
 		return e
 	}
+	fmt.Println("Preparing a local backup and verifying the patched application…")
 	dir, e := os.MkdirTemp(filepath.Dir(root), ".agy-ui-stage-")
 	if e != nil {
 		return e

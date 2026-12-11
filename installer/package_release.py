@@ -58,29 +58,34 @@ def build_archives():
         tasks=[(system,arch,dest) for system in ("windows","darwin","linux") for arch in ("amd64","arm64")]
         with ThreadPoolExecutor(3) as workers:
             bins={(system,arch):b for system,arch,b in workers.map(binary,tasks)}
+        assets = []
         for system,label,ext in [("windows","Windows",".cmd"),("darwin","macOS",".command"),("linux","Linux",".sh")]:
             items={}
             for lang in ("ru","en"):
                 name=label.lower()+"."+lang+".md"
                 items[name]=((HERE.parent/"docs"/name).read_bytes(),0o644)
-            for action in ["install","uninstall"]:
+            for action in ["check","install","uninstall"]:
                 script=(WINDOWS if system=="windows" else UNIX).replace("ACTION",action)
                 if system=="windows":script=script.replace("\n","\r\n")
                 items[action.title()+ext]=(script.encode(),0o755)
             for arch in ("amd64","arm64"):
                 items["bin/patch-"+arch+(".exe" if system=="windows" else "")]=(bins[system,arch],0o755)
-            prefix=PRODUCT+"-2.39.0-r3-"+label
+            prefix=PRODUCT+"-2.39.0-r4-"+label
             if system=="linux":
-                with tarfile.open(OUT/(prefix+".tar.gz"),"w:gz") as t:
+                path=OUT/(prefix+".tar.gz")
+                with tarfile.open(path,"w:gz") as t:
                     for name,(data,mode) in items.items():
                         e=tarfile.TarInfo(prefix+"/"+name);e.mode=mode;e.size=len(data)
                         t.addfile(e,io.BytesIO(data))
             else:
-                write_zip(OUT/(prefix+".zip"),{prefix+"/"+name:item for name,item in items.items()})
+                path=OUT/(prefix+".zip")
+                write_zip(path,{prefix+"/"+name:item for name,item in items.items()})
+            assets.append(path)
         for action in ["Install","Uninstall"]:
-            (OUT/(PRODUCT+"-"+action+"-Windows-x64.exe")).write_bytes(bins["windows","amd64"])
-    checks=[hashlib.sha256(p.read_bytes()).hexdigest()+"  "+p.name for p in sorted(OUT.iterdir())
-            if p.suffix in [".zip",".gz",".exe"]]
+            path=OUT/(PRODUCT+"-"+action+"-Windows-x64.exe")
+            path.write_bytes(bins["windows","amd64"])
+            assets.append(path)
+    checks=[hashlib.sha256(p.read_bytes()).hexdigest()+"  "+p.name for p in sorted(assets)]
     (OUT/"SHA256SUMS.txt").write_text("\n".join(checks)+"\n",encoding="utf-8")
     print(OUT)
 
