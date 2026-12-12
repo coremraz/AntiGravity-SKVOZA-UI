@@ -1,4 +1,4 @@
-"""Build a separate Windows Antigravity 2.40.0 desktop from the installed copy."""
+"""Build a separate Windows Antigravity desktop from the installed copy."""
 
 import argparse
 import hashlib
@@ -19,8 +19,6 @@ from media import transform as patch_media
 from models import transform as patch_models
 
 HERE = Path(__file__).resolve().parent
-ASAR_HASH = "2b9919d7afadf9209fecbdff9ec967cd601a68fc562a14521ad866a99270e396"
-UI_HASH = "a6b3efbc4b393dcf85219a31d66e27cedc233cfc83312e1e9765db76b4fb37e8"
 BLOCK = 4 * 1024 * 1024
 
 
@@ -28,9 +26,33 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def file_hash(file):
-    with file.open("rb") as source:
-        return hashlib.file_digest(source, "sha256").hexdigest()
+# These bindings are referenced by injected code outside the edited snippets.
+SHELL_DEPENDENCIES = {
+    "main.js": ["electron_1 =", "utils_1 =", "languageServer_1 =", "wsl_1 ="],
+    "utils.js": ["exports.isLocalHubTopFrame ="],
+    "wsl.js": ["exports.getActiveWslDistro ="],
+    "languageServer.js": ["exports.getLsBaseUrl =", "path_1.default.join", "if (wsl)"],
+    "preload.js": ["electron_1.ipcRenderer.invoke"],
+}
+
+UI_DEPENDENCIES = {
+    "file references": ["function qy(a){return window.electronNative", "function IC(a){var b=",
+                        "function V_a(a,b){a=a.slice", 'var I_a=["video/webm"', "Vf(H.ContextScopeItemSchema"],
+    "model badges": ["H.Model[H.Model.UNSPECIFIED]", "function Ud(a,b){if(!a)return{startIndex:",
+                     "bI=a=>{var b=(0,F.useContext)($H)", "zj=a=>a;", "var tj={getState:",
+                     "var sm=(a,b,...c)=>{var d=b.selector", "Ubb=a=>a.userStatus?.cascadeModelConfigData",
+                     "getCascadeTrajectoryGeneratorMetadata(zc(Yfa,", "g8b=a=>rm(b=>",
+                     'useContext)(Nz);if(!a)throw Error("useAgentServiceContext'],
+    "media viewer": ["var LY=(...a)=>", "var UZ=a=>", "function $o(a){return{role:",
+                     "function w0b(a){var b=a.trim()", "function fI(a){a=a.toLowerCase();",
+                     "Tg.extname(", "isLocalConversation=", "function iC(a,b)"],
+}
+
+
+def check_dependencies(source, bindings, label):
+    for binding in bindings:
+        if binding not in source:
+            raise ValueError(f"{label} changed: missing {binding!r}")
 
 
 def replace_once(text, old, new):
@@ -97,8 +119,8 @@ def patch_shell(raw, *, in_place=False):
     manifest = tree["files"]["package.json"]
     start = int(manifest["offset"])
     version = json.loads(payload[start:start+manifest["size"]]).get("version")
-    if version != "2.40.0":
-        raise ValueError(f"Antigravity App version {version!r}; this patch targets 2.40.0")
+    if not isinstance(version, str) or not version.strip():
+        raise ValueError("Missing version in Antigravity package.json")
     for name in ("preview.cjs", "dimensions.cjs"):
         if name in dist:
             raise ValueError(f"dist/{name} already exists; check for a previous patch")
@@ -109,6 +131,11 @@ def patch_shell(raw, *, in_place=False):
         dist.setdefault(name, {}).update(size=len(blob), offset=str(len(payload)), integrity={
             "algorithm": "SHA256", "hash": digest(blob), "blockSize": BLOCK, "blocks": blocks})
         payload.extend(blob)
+
+    for name, bindings in SHELL_DEPENDENCIES.items():
+        entry = dist[name]
+        offset = int(entry["offset"])
+        check_dependencies(payload[offset:offset+entry["size"]].decode(), bindings, name)
 
     for name, changes in shell_rules(in_place=in_place).items():
         entry = dist[name]
@@ -137,7 +164,7 @@ def embedded_bundle(file):
                 continue
             candidate = io.BytesIO(data[begin:end+22+comment])
             with zipfile.ZipFile(candidate) as archive:
-                if "main.js" in archive.namelist() and digest(archive.read("main.js")) == UI_HASH:
+                if "main.js" in archive.namelist() and "index.html" in archive.namelist():
                     return candidate
     raise ValueError("The matching embedded UI bundle was not found")
 
@@ -147,7 +174,10 @@ def patch_web(source, registry, output):
     with zipfile.ZipFile(source) as original:
         original.extractall(output)
     main = output/"main.js"
-    text = patch_media(patch_models(patch_attachments(main.read_bytes().decode("utf-8"))))
+    original_js = main.read_bytes().decode("utf-8")
+    for label, bindings in UI_DEPENDENCIES.items():
+        check_dependencies(original_js, bindings, label)
+    text = patch_media(patch_models(patch_attachments(original_js)))
     main.write_bytes((registry + "\n" + text).encode("utf-8"))
 
 
@@ -174,7 +204,7 @@ def build(install, target, manifests):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install", type=Path, default=Path(os.environ.get("LOCALAPPDATA", "."))/"Programs/antigravity")
-    parser.add_argument("--output", type=Path, default=HERE/"Desktop-2.40.0-r6")
+    parser.add_argument("--output", type=Path, default=HERE/"Desktop-r7")
     parser.add_argument("--plugin", action="append", default=[], type=Path, help="Local UI contribution manifest")
     args = parser.parse_args()
     try:

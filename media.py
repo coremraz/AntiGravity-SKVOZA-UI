@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-EXPECTED_SHA256 = "a6b3efbc4b393dcf85219a31d66e27cedc233cfc83312e1e9765db76b4fb37e8"
 MARKER = "/* ANTIGRAVITY_FILE_QUICKLOOK_V1 */"
 
 PANE_HELPERS = r'''
@@ -19,28 +18,18 @@ function agyPaneMedia(uri, provider, conversationId) {
 '''
 
 
-def transform(source: str) -> str:
-    if MARKER in source:
-        return source
+def rules():
     # Both interactive IconPillCore branches hold the normalized URI in N.
     chip = '"data-uri":N,"data-quotable-inline":"true"'
     tagged = '"data-uri":N,"data-file-uri":N.startsWith("file:")||(N.startsWith("/")&&!N.startsWith("//"))||/^[A-Za-z]:[\\\\/]/.test(N)?N:void 0,"data-quotable-inline":"true"'
-    if source.count(chip) != 2:
-        raise ValueError("Unsupported renderer bundle: IconPillCore changed")
-    source = source.replace(chip, tagged)
+    yield chip, tagged, "file chips", 2
     pane_start = "var L6d=({cascadeId:a,disableFocusOnBgClick:b,isBestOfNMode:c,errorCard:d})=>{var f="
-    if source.count(pane_start) != 1:
-        raise ValueError("Unsupported renderer bundle: conversation pane changed")
-    source = source.replace(pane_start, pane_start.replace("var f=", "var agyWorkspace=LY(a),f="), 1)
+    yield pane_start, pane_start.replace("var f=", "var agyWorkspace=LY(a),f="), "conversation pane", 1
     pane_root = '"data-quotable-pane-cascade-id":a,'
-    if source.count(pane_root) != 1:
-        raise ValueError("Unsupported renderer bundle: conversation pane root changed")
-    source = source.replace(pane_root, '"data-quotable-pane-cascade-id":a,"data-workspace-root":agyWorkspace?.toString(),', 1)
+    yield pane_root, '"data-quotable-pane-cascade-id":a,"data-workspace-root":agyWorkspace?.toString(),', "conversation workspace", 1
     artifact_card = 'ref:x?E:void 0,"data-testid":"artifact-card",'
     artifact_tagged = 'ref:x?E:void 0,"data-testid":"artifact-card","data-file-uri":a.startsWith("file:")||(a.startsWith("/")&&!a.startsWith("//"))||/^[A-Za-z]:[\\\\/]/.test(a)?a:void 0,'
-    if source.count(artifact_card) != 1:
-        raise ValueError("Unsupported renderer bundle: artifact card changed")
-    source = source.replace(artifact_card, artifact_tagged, 1)
+    yield artifact_card, artifact_tagged, "artifact card", 1
     for before, after in [
         ("async function Rgb(a,b,c,d=\"\")", PANE_HELPERS + "async function Rgb(a,b,c,d=\"\")"),
         ('sb=new Map([["",kb]])', 'sb=new Map([["",Object.assign(kb,{agyDesktopFileProvider:true})]])'),
@@ -88,12 +77,19 @@ def transform(source: str) -> str:
         ('"data-testid":"feed-image-preview-trigger","aria-label":',
          '"data-testid":"feed-image-preview-trigger","data-file-uri":typeof a==="string"&&/^file:/i.test(a)?a:void 0,"aria-label":'),
     ]:
-        if source.count(before) != 1:
-            raise ValueError(f"Missing renderer entry point: {before}")
-        source = source.replace(before, after, 1)
+        yield before, after, "media viewer " + before[:45], 1
+
+
+def runtime_suffix():
     runtime = Path(__file__).with_name("media_runtime.js").read_text(encoding="utf-8")
-    # The installer verifies the bundle's SHA-256. This further rejects a
-    # truncated bundle while allowing inner IIFEs used by the minifier.
-    if not source.rstrip().endswith("}).call(this);"):
-        raise ValueError("Unsupported renderer bundle shape")
-    return source + "\n" + MARKER + "\n" + runtime + "\n"
+    return "\n" + MARKER + "\n" + runtime + "\n"
+
+
+def transform(source: str) -> str:
+    if MARKER in source:
+        return source
+    for before, after, label, count in rules():
+        if source.count(before) != count:
+            raise ValueError(f"Missing or ambiguous renderer code: {label}")
+        source = source.replace(before, after)
+    return source + runtime_suffix()

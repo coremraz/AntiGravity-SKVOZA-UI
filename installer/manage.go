@@ -8,13 +8,43 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 type receipt struct{ Root, Original, Installed string }
 
-func stateDir(root string) string {
-	return filepath.Join(filepath.Dir(root), "."+filepath.Base(root)+".agy-ui-2.40.0")
+func stateDir(root, version string) string {
+	return filepath.Join(filepath.Dir(root), "."+filepath.Base(root)+".agy-ui-"+version)
 }
+
+// Between the two renames the app (and therefore package.json) is absent.
+// Only a pending swap has a ready or removed slot. Old backups have neither.
+func pendingBackup(root string) (string, error) {
+	entries, err := os.ReadDir(filepath.Dir(root))
+	if err != nil {
+		return "", err
+	}
+	prefix := "." + filepath.Base(root) + ".agy-ui-"
+	var found string
+	for _, entry := range entries {
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), prefix) {
+			continue
+		}
+		state := filepath.Join(filepath.Dir(root), entry.Name())
+		if !exists(slot(state, "ready")) && !exists(slot(state, "removed")) {
+			continue
+		}
+		if _, err := receiptAt(state, root); err != nil {
+			continue
+		}
+		if found != "" {
+			return "", fmt.Errorf("multiple interrupted operations for %s", root)
+		}
+		found = state
+	}
+	return found, nil
+}
+
 func slot(dir, name string) string {
 	if runtime.GOOS == "darwin" {
 		name += ".app"
@@ -102,7 +132,7 @@ func checkCompatible(root string, p *release) error {
 		return e
 	}
 	defer f.Close()
-	_, e = stockArchive(f, p)
+	_, _, e = prepareInterface(f, p)
 	if e != nil {
 		return e
 	}
@@ -122,11 +152,11 @@ func modify(root string, p *release, identity string) error {
 		return e
 	}
 	defer f.Close()
-	z, e := stockArchive(f, p)
+	z, mainJS, e := prepareInterface(f, p)
 	if e != nil {
 		return e
 	}
-	if e = renderTo(z, filepath.Join(resources(root), "local-ui"), p); e != nil {
+	if e = renderTo(z, filepath.Join(resources(root), "local-ui"), mainJS); e != nil {
 		return e
 	}
 	if e = os.WriteFile(asar, patched, 0644); e != nil {
@@ -137,7 +167,7 @@ func modify(root string, p *release, identity string) error {
 	}
 	return nil
 }
-func install(root string, p *release, identity string) error {
+func install(root string, p *release, identity, version string) error {
 	if e := checkCompatible(root, p); e != nil {
 		return e
 	}
@@ -151,7 +181,7 @@ func install(root string, p *release, identity string) error {
 	if e := ensureClosed(root); e != nil {
 		return e
 	}
-	fmt.Println("Preparing a local backup and verifying the patched applicationвЂ¦")
+	fmt.Println("Preparing a local backup and verifying the patched application...")
 	dir, e := os.MkdirTemp(filepath.Dir(root), ".agy-ui-stage-")
 	if e != nil {
 		return e
@@ -167,6 +197,13 @@ func install(root string, p *release, identity string) error {
 	}
 	if e = matches(ready, original); e != nil {
 		return fmt.Errorf("staged copy: %w", e)
+	}
+	stagedVersion, e := installedVersion(ready)
+	if e != nil {
+		return e
+	}
+	if stagedVersion != version {
+		return fmt.Errorf("Antigravity updated during installation; please retry")
 	}
 	if e = modify(ready, p, identity); e != nil {
 		return e
@@ -186,7 +223,7 @@ func install(root string, p *release, identity string) error {
 	if e = matches(root, original); e != nil {
 		return e
 	}
-	state := stateDir(root)
+	state := stateDir(root, version)
 	if e = os.Rename(dir, state); e != nil {
 		return e
 	}

@@ -78,6 +78,6 @@ class AttachmentPatchTests(unittest.TestCase):
         result = subprocess.run(["node","-"],input=harness,capture_output=True,text=True,encoding="utf-8")
         self.assertEqual(result.returncode,0,result.stderr)
 
-    def test_transform_rejects_drifted_bundle(self) -> None:
-        with self.assertRaisesRegex(attachments.AttachmentPatchError, "requires the unmodified"):
+    def test_transform_rejects_missing_selector(self) -> None:
+        with self.assertRaisesRegex(attachments.AttachmentPatchError, "local path mention selector"):
             attachments.transform("not the shipped bundle")

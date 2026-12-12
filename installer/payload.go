@@ -6,29 +6,30 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	_ "embed"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
 //go:embed plan.json.gz
 var compressed []byte
 
-type edit struct {
-	Start, Size int
-	Data        []byte
+type rendererRule struct {
+	Before, After, Label string
+	Count                int
 }
 type release struct {
-	ShellRules             map[string][]replacement
-	Modules                map[string]string
-	UI, PatchedUI, Archive string
-	ArchiveSize            int64
-	ArchivePrefix          []byte
-	Offsets                []int64
-	UIOps                  []edit
+	ShellRules        map[string][]replacement
+	ShellDependencies map[string][]string
+	Modules           map[string]string
+	UIDependencies    map[string][]string
+	UIRules           []rendererRule
+	Prefix, Suffix    string
 }
 
 func payload() (*release, error) {
@@ -52,74 +53,157 @@ func fileHash(path string) (string, error) {
 	_, err = io.Copy(h, f)
 	return fmt.Sprintf("%x", h.Sum(nil)), err
 }
-func delta(src []byte, ops []edit, want string) ([]byte, error) {
-	var dst bytes.Buffer
-	for _, op := range ops {
-		if op.Data != nil {
-			dst.Write(op.Data)
-			continue
-		}
-		if op.Start < 0 || op.Size < 0 || op.Start > len(src)-op.Size {
-			return nil, fmt.Errorf("invalid release delta")
-		}
-		dst.Write(src[op.Start : op.Start+op.Size])
-	}
-	if hash(dst.Bytes()) != want {
-		return nil, fmt.Errorf("patched output checksum mismatch")
-	}
-	return dst.Bytes(), nil
-}
-func stockArchive(f *os.File, p *release) (*zip.Reader, error) {
-	tryOffset := func(offset int64) (*zip.Reader, error) {
-		r := io.NewSectionReader(f, offset, p.ArchiveSize)
-		var magic [4]byte
-		if _, err := r.ReadAt(magic[:], 0); err != nil || string(magic[:]) != "PK\x03\x04" {
-			return nil, nil
-		}
-		h := sha256.New()
-		if _, err := io.Copy(h, r); err != nil {
-			return nil, err
-		}
-		if fmt.Sprintf("%x", h.Sum(nil)) == p.Archive {
-			return zip.NewReader(io.NewSectionReader(f, offset, p.ArchiveSize), p.ArchiveSize)
-		}
-		return nil, nil
-	}
-	for _, offset := range p.Offsets {
-		if z, err := tryOffset(offset); z != nil || err != nil {
-			return z, err
-		}
-	}
-	// A repackaged language server can contain the same UI at a different offset.
-	prefix := p.ArchivePrefix
-	if len(prefix) == 0 || len(prefix) > 1024 {
-		return nil, fmt.Errorf("invalid UI archive search prefix")
-	}
+
+// Locate embedded ZIP archives by their central directory, even if a build moved
+// the archive or changed its compression, timestamps, translations or images.
+func findInterface(f *os.File) (*zip.Reader, error) {
 	buf := make([]byte, 1<<20)
+	endMarker := []byte("PK\x05\x06")
 	for offset := int64(0); ; {
 		n, err := f.ReadAt(buf, offset)
 		if err != nil && err != io.EOF {
 			return nil, err
 		}
-		for start := 0; start+len(prefix) <= n; {
-			pos := bytes.Index(buf[start:n], prefix)
+		for start := 0; start < n; {
+			pos := bytes.Index(buf[start:n], endMarker)
 			if pos < 0 {
 				break
 			}
-			start += pos
-			if z, e := tryOffset(offset + int64(start)); z != nil || e != nil {
-				return z, e
+			end := offset + int64(start+pos)
+			start += pos + len(endMarker)
+			z := interfaceAt(f, end)
+			if z != nil {
+				return z, nil
 			}
-			start++
 		}
 		if err == io.EOF {
 			break
 		}
-		offset += int64(n - len(prefix) + 1)
+		offset += int64(n - len(endMarker) + 1)
 	}
-	return nil, fmt.Errorf("the embedded Antigravity 2.40.0 interface required by the UI patch was not found in %s", f.Name())
+	return nil, fmt.Errorf("Antigravity interface archive with index.html and main.js not found in %s", f.Name())
 }
-func renderTo(z *zip.Reader, out string, p *release) error {
+
+func interfaceAt(f *os.File, end int64) *zip.Reader {
+	var record [22]byte
+	if _, err := f.ReadAt(record[:], end); err != nil {
+		return nil
+	}
+	directorySize := int64(binary.LittleEndian.Uint32(record[12:16]))
+	directoryOffset := int64(binary.LittleEndian.Uint32(record[16:20]))
+	commentSize := int64(binary.LittleEndian.Uint16(record[20:22]))
+	begin := end - directorySize - directoryOffset
+	var sig [4]byte
+	if begin < 0 {
+		return nil
+	}
+	if _, err := f.ReadAt(sig[:], begin); err != nil || string(sig[:]) != "PK\x03\x04" {
+		return nil
+	}
+	size := end - begin + 22 + commentSize
+	z, err := zip.NewReader(io.NewSectionReader(f, begin, size), size)
+	if err != nil {
+		return nil
+	}
+	var index, main int
+	for _, entry := range z.File {
+		switch entry.Name {
+		case "index.html":
+			index++
+		case "main.js":
+			main++
+		}
+	}
+	if index != 1 || main != 1 {
+		return nil
+	}
+	return z
+}
+
+func checkBindings(src string, label string, dependencies []string) error {
+	for _, key := range dependencies {
+		if !strings.Contains(src, key) {
+			return fmt.Errorf("%s changed: missing %q", label, key)
+		}
+	}
+	return nil
+}
+
+// Match every rule against the original code. Apply the non-overlapping edits
+// in one pass so unrelated changes are copied exactly, including line endings.
+func patchRenderer(src string, p *release) ([]byte, error) {
+	if strings.Contains(src, "/* ANTIGRAVITY_FILE_QUICKLOOK_V1 */") || strings.Contains(src, "function agyRememberReference(") {
+		return nil, fmt.Errorf("main.js already contains SKVOZA UI changes")
+	}
+	for label, keys := range p.UIDependencies {
+		if err := checkBindings(src, "main.js: "+label, keys); err != nil {
+			return nil, err
+		}
+	}
+	type match struct {
+		start int
+		rule  rendererRule
+	}
+	matches := make([]match, 0, len(p.UIRules))
+	for _, rule := range p.UIRules {
+		if rule.Before == "" || rule.Count < 1 {
+			return nil, fmt.Errorf("invalid edit for %s", rule.Label)
+		}
+		pos := 0
+		for i := 0; i < rule.Count; i++ {
+			found := strings.Index(src[pos:], rule.Before)
+			if found < 0 {
+				return nil, fmt.Errorf("main.js: missing code for %s", rule.Label)
+			}
+			pos += found
+			matches = append(matches, match{pos, rule})
+			pos += len(rule.Before)
+		}
+		if strings.Contains(src[pos:], rule.Before) {
+			return nil, fmt.Errorf("main.js: ambiguous code for %s", rule.Label)
+		}
+	}
+	sort.Slice(matches, func(i, j int) bool { return matches[i].start < matches[j].start })
+	var out bytes.Buffer
+	out.Grow(len(src) + len(p.Prefix) + len(p.Suffix))
+	out.WriteString(p.Prefix)
+	pos := 0
+	for _, m := range matches {
+		if m.start < pos {
+			return nil, fmt.Errorf("overlapping edits in main.js: %s", m.rule.Label)
+		}
+		out.WriteString(src[pos:m.start])
+		out.WriteString(m.rule.After)
+		pos = m.start + len(m.rule.Before)
+	}
+	out.WriteString(src[pos:])
+	out.WriteString(p.Suffix)
+	return out.Bytes(), nil
+}
+
+func prepareInterface(f *os.File, p *release) (*zip.Reader, []byte, error) {
+	z, err := findInterface(f)
+	if err != nil {
+		return nil, nil, err
+	}
+	r, err := z.Open("main.js")
+	if err != nil {
+		return nil, nil, err
+	}
+	defer r.Close()
+	const maxRendererSize = 128 << 20
+	data, err := io.ReadAll(io.LimitReader(r, maxRendererSize+1))
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(data) > maxRendererSize {
+		return nil, nil, fmt.Errorf("main.js exceeds 128 MiB")
+	}
+	patched, err := patchRenderer(string(data), p)
+	return z, patched, err
+}
+
+func renderTo(z *zip.Reader, out string, mainJS []byte) error {
 	if err := os.Mkdir(out, 0755); err != nil {
 		return err
 	}
@@ -138,37 +222,23 @@ func renderTo(z *zip.Reader, out string, p *release) error {
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return err
 		}
-		r, err := entry.Open()
+		w, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
 		if err != nil {
 			return err
 		}
-		err = func() error {
-			defer r.Close()
-			w, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
-			if err != nil {
-				return err
-			}
-			if entry.Name == "main.js" {
-				var src, patched []byte
-				src, err = io.ReadAll(r)
-				if err == nil && hash(src) != p.UI {
-					err = fmt.Errorf("unknown renderer")
-				}
-				if err == nil {
-					patched, err = delta(src, p.UIOps, p.PatchedUI)
-				}
-				if err == nil {
-					_, err = w.Write(patched)
-				}
-			} else {
+		if entry.Name == "main.js" {
+			_, err = w.Write(mainJS)
+		} else {
+			var r io.ReadCloser
+			r, err = entry.Open()
+			if err == nil {
 				_, err = io.Copy(w, r)
+				r.Close()
 			}
-			closeErr := w.Close()
-			if err != nil {
-				return err
-			}
-			return closeErr
-		}()
+		}
+		if closeErr := w.Close(); err == nil {
+			err = closeErr
+		}
 		if err != nil {
 			return err
 		}

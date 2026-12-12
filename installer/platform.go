@@ -80,8 +80,11 @@ func appPath(given string) (string, error) {
 		if regular(program(root)) && regular(filepath.Join(resources(root), "app.asar")) {
 			return root, nil
 		}
-		if regular(filepath.Join(stateDir(root), "record.json")) {
-			return root, nil
+		if !exists(root) {
+			state, err := pendingBackup(root)
+			if err == nil && state != "" {
+				return root, nil
+			}
 		}
 	}
 	return "", fmt.Errorf("Antigravity App installation not found. Use --app with the installed application directory (.app on macOS). Antigravity IDE is a separate product. Official App download: %s", stockReleaseURL)

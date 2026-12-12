@@ -10,7 +10,7 @@ import (
 func fixture(t *testing.T) (string, string, receipt) {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "Antigravity")
-	s := stateDir(root)
+	s := stateDir(root, "3.1.0")
 	ready := slot(s, "ready")
 	for _, p := range []string{root, ready} {
 		if e := os.MkdirAll(p, 0755); e != nil {
@@ -83,12 +83,23 @@ func TestInterruptedSwap(t *testing.T) {
 		}
 	}
 }
-func TestUnknownSource(t *testing.T) {
-	if _, e := delta([]byte("stock"), []edit{{Start: 9, Size: 2}}, ""); e == nil {
-		t.Fatal("invalid delta accepted")
+func TestCompiledRules(t *testing.T) {
+	p, err := payload()
+	if err != nil || len(p.ShellRules) != 4 || len(p.Modules) != 2 || len(p.UIRules) == 0 || len(p.UIDependencies) == 0 {
+		t.Fatal("missing renderer or shell rules", err)
 	}
-	p, e := payload()
-	if e != nil || len(p.ShellRules) != 4 || len(p.Modules) != 2 || len(p.Offsets) < 3 {
-		t.Fatal("missing verified release data", e)
+}
+
+func TestPendingVersionWithOlderBackup(t *testing.T) {
+	root, state, _ := fixture(t)
+	old := stateDir(root, "2.39.0")
+	if err := os.MkdirAll(slot(old, "original"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(root, slot(state, "original")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := pendingBackup(root); err != nil || got != state {
+		t.Fatalf("wrong interrupted backup %q: %v", got, err)
 	}
 }

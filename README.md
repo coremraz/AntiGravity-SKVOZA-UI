@@ -2,7 +2,7 @@
 
 [English](README.en.md) · **Русский**
 
-Неофициальный патч для **Antigravity Desktop 2.40.0**. Он добавляет файловое меню в чат, позволяет передавать агенту большие локальные файлы по пути и показывает фактическую модель субагента. Для обычной установки достаточно скачать один архив. Python и Go нужны только для разработки.
+Неофициальный патч для **Antigravity Desktop**. Он добавляет файловое меню в чат, позволяет передавать агенту большие локальные файлы по пути и показывает фактическую модель субагента. Для обычной установки достаточно скачать один архив. Python и Go нужны только для разработки.
 
 ## 💛 Поддержать автора
 
@@ -22,13 +22,15 @@
 
 | Система | Архив для x64 и ARM64 | Пошаговая инструкция |
 |---|---|---|
-| Windows | [Скачать ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.40.0-r6/AntiGravity-SKVOZA-UI-2.40.0-r6-Windows.zip) | [Windows на русском](docs/windows.ru.md) |
-| macOS | [Скачать ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.40.0-r6/AntiGravity-SKVOZA-UI-2.40.0-r6-macOS.zip) | [macOS на русском](docs/macos.ru.md) |
-| Linux | [Скачать TAR.GZ](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.40.0-r6/AntiGravity-SKVOZA-UI-2.40.0-r6-Linux.tar.gz) | [Linux на русском](docs/linux.ru.md) |
+| Windows | [Скачать ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r7/AntiGravity-SKVOZA-UI-r7-Windows.zip) | [Windows на русском](docs/windows.ru.md) |
+| macOS | [Скачать ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r7/AntiGravity-SKVOZA-UI-r7-macOS.zip) | [macOS на русском](docs/macos.ru.md) |
+| Linux | [Скачать TAR.GZ](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r7/AntiGravity-SKVOZA-UI-r7-Linux.tar.gz) | [Linux на русском](docs/linux.ru.md) |
 
-Архив содержит установщик, деинсталлятор и инструкции на двух языках. Установщик сохраняет исходную папку рядом с приложением. Перед официальным обновлением Antigravity восстановите оригинал через `Uninstall`. Другие версии клиента и отдельное приложение Antigravity IDE этим выпуском не поддерживаются.
+В архиве есть установщик, деинсталлятор и инструкции на двух языках. Патч предназначен для приложения **Antigravity Desktop**. Отдельная Antigravity IDE не поддерживается.
 
-**Если Antigravity уже обновился с 2.39.0 до 2.40.0**, закройте его и запустите установщик r6. Он сохранит отдельную копию 2.40.0 для отката. Для клиента 2.39.0 используйте [предыдущий выпуск r5](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.39.0-r5).
+**После обновления Antigravity** полностью закройте приложение и снова запустите тот же `Install`. Начиная с r7 установщик проверяет участки кода, от которых зависит патч. Если они совместимы, смена номера версии или переупаковка приложения не мешают установке. Если нужный код изменился, установщик остановится до замены приложения и укажет причину. Для проверки без установки запустите `Check`.
+
+Установщик хранит отдельную резервную копию для каждой версии. `Uninstall` возвращает оригинал текущей версии. Патч проверен на 2.40.0. Если у вас уже работает r6, переустанавливать его не нужно. Для 2.39.0 используйте [r5](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.39.0-r5).
 
 **Для macOS** потребуется действующий сертификат Apple Development или Developer ID Application с приватным ключом в Связке ключей. Установка и откат проверены на Windows x64 и Linux x64. Для Mac сверены исходные пакеты Intel и Apple Silicon. Запуск на самом Mac пока не проверен.
 
@@ -39,4 +41,4 @@
 - Откройте изображение в основном чате — оно появится в правой панели. Во вкладке субагента наведение показывает миниатюру, клик открывает QuickLook, а Esc возвращает к прежнему месту. Колесо меняет масштаб, левая кнопка перемещает изображение.
 - Посмотрите на бейдж в карточке и на вкладке субагента. Он показывает модель по данным состоявшейся генерации. `≠` отмечает отличие семейства от родителя, `↻` — смену модели в доступных шагах. Пока имя неизвестно, видно «Модель не указана».
 
-Для изменения патча и сборки установщиков есть [руководство по сборке](docs/build.md). Контрольные суммы опубликованы вместе с [выпуском r6](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.40.0-r6).
+Для изменения патча и сборки установщиков есть [руководство по сборке](docs/build.md). Контрольные суммы опубликованы вместе с [выпуском r7](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/r7).

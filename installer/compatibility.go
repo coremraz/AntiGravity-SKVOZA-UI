@@ -7,12 +7,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 )
 
-const stockReleaseURL = "https://antigravity.google/releases/?tab=hub&version=2.40.0"
+const stockReleaseURL = "https://antigravity.google/releases/?tab=hub"
 
 type replacement struct{ Before, After string }
 
@@ -91,26 +92,51 @@ func (a *shellArchive) encode() ([]byte, error) {
 	return append(out, a.added...), nil
 }
 
+// The version identifies a backup, never the patch recipe. It is a path component.
+var versionPattern = regexp.MustCompile("^[0-9][0-9A-Za-z.+_-]{0,95}$")
+
+func installedVersion(root string) (string, error) {
+	path := filepath.Join(resources(root), "app.asar")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	a, err := parseShell(raw)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", path, err)
+	}
+	_, pkg, err := a.read(a.files, "package.json")
+	if err != nil {
+		return "", err
+	}
+	var meta struct{ Version string }
+	if err = json.Unmarshal(pkg, &meta); err != nil {
+		return "", fmt.Errorf("invalid package.json: %w", err)
+	}
+	if !versionPattern.MatchString(meta.Version) || strings.HasSuffix(meta.Version, ".") {
+		return "", fmt.Errorf("invalid version in %s package.json", path)
+	}
+	return meta.Version, nil
+}
+
 func patchShell(raw []byte, p *release) ([]byte, error) {
 	a, err := parseShell(raw)
 	if err != nil {
 		return nil, err
 	}
-	_, pkg, err := a.read(a.files, "package.json")
-	if err != nil {
-		return nil, err
-	}
-	var meta struct{ Version string }
-	if err = json.Unmarshal(pkg, &meta); err != nil {
-		return nil, fmt.Errorf("invalid package.json: %w", err)
-	}
-	if meta.Version != "2.40.0" {
-		return nil, fmt.Errorf("Antigravity App version %q; this patch targets 2.40.0", meta.Version)
-	}
 	dir, _ := a.files["dist"].(map[string]any)
 	files, _ := dir["files"].(map[string]any)
 	if files == nil {
 		return nil, fmt.Errorf("missing dist/ in app.asar")
+	}
+	for name, keys := range p.ShellDependencies {
+		_, src, err := a.read(files, name)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkBindings(string(src), "dist/"+name, keys); err != nil {
+			return nil, err
+		}
 	}
 	for name := range p.Modules {
 		if _, ok := files[name]; ok {

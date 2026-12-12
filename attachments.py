@@ -1,9 +1,7 @@
 """Local file path mentions for the Antigravity 2.40.0 composer."""
 from __future__ import annotations
-import hashlib
 from pathlib import Path
 
-SOURCE_SHA256 = "a6b3efbc4b393dcf85219a31d66e27cedc233cfc83312e1e9765db76b4fb37e8"
 
 class AttachmentPatchError(RuntimeError):
     pass
@@ -26,17 +24,17 @@ if(h){
   }
 }"""
 
-def _replace_once(source: str, old: str, new: str, label: str) -> str:
-    count = source.count(old)
-    if count != 1:
-        raise AttachmentPatchError(f"{label}: expected one exact target, found {count}")
-    return source.replace(old, new, 1)
+def rules():
+    yield _ORIGINAL_SELECTOR, _PATH_SELECTOR, "local path mention selector", 1
+    yield _DROP, _ROUTED_DROP, "composer drop partition", 1
+    yield _MENTION_CONSTRUCTOR, _MENTION_DECORATOR, "Lexical file mention decorator", 1
+
 
 def transform(source: str) -> str:
-    if hashlib.sha256(source.encode("utf-8")).hexdigest() != SOURCE_SHA256:
-        raise AttachmentPatchError("attachments patch requires the unmodified Antigravity 2.40.0 main.js")
-    if "function agyInstallReferenceDropMode(" in source:
+    if "function agyRememberReference(" in source:
         raise AttachmentPatchError("attachments patch is already applied")
-    source = _replace_once(source, _ORIGINAL_SELECTOR, _PATH_SELECTOR, "local path mention selector")
-    source = _replace_once(source, _DROP, _ROUTED_DROP, "composer drop partition")
-    return _replace_once(source, _MENTION_CONSTRUCTOR, _MENTION_DECORATOR, "Lexical file mention decorator")
+    for before, after, label, count in rules():
+        if source.count(before) != count:
+            raise AttachmentPatchError(f"Missing or ambiguous attachment code: {label}")
+        source = source.replace(before, after)
+    return source

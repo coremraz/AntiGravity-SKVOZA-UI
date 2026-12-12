@@ -11,19 +11,25 @@ import (
 	"testing"
 )
 
-func TestPatchRepackedShell(t *testing.T) {
-	p, err := payload()
-	if err != nil {
-		t.Fatal(err)
-	}
-	original, err := parseShell(testAsar(t, "2.40.0"))
+func compatibleShell(t *testing.T, p *release, version string) []byte {
+	t.Helper()
+	original, err := parseShell(testAsar(t, version))
 	if err != nil {
 		t.Fatal(err)
 	}
 	files := map[string]any{"external.node": map[string]any{"unpacked": true, "size": 123}}
 	original.files["dist"] = map[string]any{"files": files}
-	for name, rules := range p.ShellRules {
-		lines := []string{"// existing downstream change"}
+	names := map[string]bool{}
+	for name := range p.ShellRules {
+		names[name] = true
+	}
+	for name := range p.ShellDependencies {
+		names[name] = true
+	}
+	for name := range names {
+		rules := p.ShellRules[name]
+		dependencies := p.ShellDependencies[name]
+		lines := append([]string{"// existing downstream change"}, dependencies...)
 		for _, rule := range rules {
 			lines = append(lines, rule.Before)
 		}
@@ -35,6 +41,15 @@ func TestPatchRepackedShell(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return raw
+}
+
+func TestPatchRepackedShell(t *testing.T) {
+	p, err := payload()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := compatibleShell(t, p, "9.81.0-beta.3")
 	patched, err := patchShell(raw, p)
 	if err != nil {
 		t.Fatal(err)
@@ -75,6 +90,9 @@ func TestPatchRepackedShell(t *testing.T) {
 func TestRelocatedRenderer(t *testing.T) {
 	var buf bytes.Buffer
 	writer := zip.NewWriter(&buf)
+	if _, err := writer.Create("index.html"); err != nil {
+		t.Fatal(err)
+	}
 	w, err := writer.Create("main.js")
 	if err != nil {
 		t.Fatal(err)
@@ -86,9 +104,9 @@ func TestRelocatedRenderer(t *testing.T) {
 		t.Fatal(err)
 	}
 	bundle := buf.Bytes()
-	p := &release{Offsets: []int64{0}, ArchivePrefix: bundle[:32], ArchiveSize: int64(len(bundle)), Archive: hash(bundle)}
+	p := &release{UIRules: []rendererRule{{Before: "test", After: "patched", Label: "test", Count: 1}}}
 	path := filepath.Join(t.TempDir(), "server")
-	if err = os.WriteFile(path, append(make([]byte, (1<<20)-8), bundle...), 0600); err != nil {
+	if err = os.WriteFile(path, append(make([]byte, (1<<20)-len(bundle)+20), bundle...), 0600); err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.Open(path)
@@ -96,11 +114,12 @@ func TestRelocatedRenderer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if z, err := stockArchive(f, p); err != nil || len(z.File) != 1 {
+	z, js, err := prepareInterface(f, p)
+	if err != nil || len(z.File) != 2 || string(js) != "patched" {
 		t.Fatal("relocated bundle missed", err)
 	}
-	p.Archive = hash([]byte("different UI"))
-	if _, err = stockArchive(f, p); err == nil {
+	p.UIRules[0].Before = "missing"
+	if _, _, err := prepareInterface(f, p); err == nil {
 		t.Fatal("unrelated bundle accepted")
 	}
 }
@@ -129,8 +148,8 @@ func TestIncompatibleInstallStopsBeforeBackup(t *testing.T) {
 		label, guidance string
 		data            []byte
 	}{
-		{"missing entry points", "missing dist/", testAsar(t, "2.40.0")},
-		{"other version", "2.38.0", testAsar(t, "2.38.0")},
+		{"missing entry points", "missing dist/", testAsar(t, "9.81.0-beta.3")},
+		{"unsafe version", "invalid version", testAsar(t, "2/../../outside")},
 		{"truncated archive", "truncated ASAR", []byte("damaged")},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
@@ -142,7 +161,10 @@ func TestIncompatibleInstallStopsBeforeBackup(t *testing.T) {
 			if err := os.WriteFile(asar, tc.data, 0644); err != nil {
 				t.Fatal(err)
 			}
-			err := install(root, p, "")
+			version, err := installedVersion(root)
+			if err == nil {
+				err = install(root, p, "", version)
+			}
 			if err == nil {
 				t.Fatal("incompatible installation accepted")
 			}
@@ -151,9 +173,79 @@ func TestIncompatibleInstallStopsBeforeBackup(t *testing.T) {
 					t.Errorf("missing %q in %v", detail, err)
 				}
 			}
-			if got, err := fileHash(asar); err != nil || got != hash(tc.data) || exists(stateDir(root)) {
+			if got, err := fileHash(asar); err != nil || got != hash(tc.data) || exists(stateDir(root, version)) {
 				t.Fatal("compatibility check modified the installation")
 			}
 		})
+	}
+}
+
+func TestIndependentRendererChanges(t *testing.T) {
+	p := &release{
+		UIRules:        []rendererRule{{"chip", "tagged", "file chip", 2}, {"code", "patched", "viewer", 1}},
+		UIDependencies: map[string][]string{"viewer": {"binding"}},
+		Prefix:         "[", Suffix: "]",
+	}
+	source := "binding chip unrelated code // release 82\nchip"
+	got, err := patchRenderer(source, p)
+	if err != nil || string(got) != "[binding tagged unrelated patched // release 82\ntagged]" {
+		t.Fatal(string(got), err)
+	}
+	for _, changed := range []string{source + " code", strings.ReplaceAll(source, "binding", "newBinding"), strings.ReplaceAll(source, "chip", "other")} {
+		if _, err := patchRenderer(changed, p); err == nil {
+			t.Fatal("incompatible edit accepted", changed)
+		}
+	}
+}
+
+// Exercise the actual CLI with a future package version and an unrelated ZIP layout.
+// No platform package, signing certificate, or running app is needed.
+func TestCheckFollowsInstalledVersion(t *testing.T) {
+	p, err := payload()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(t.TempDir(), "Antigravity")
+	write := func(path string, data []byte) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(program(root), []byte("desktop"))
+	var src strings.Builder
+	for _, deps := range p.UIDependencies {
+		src.WriteString(strings.Join(deps, "\n") + "\n")
+	}
+	for _, rule := range p.UIRules {
+		src.WriteString(strings.Repeat(rule.Before+"\n", rule.Count))
+	}
+	var buf bytes.Buffer
+	w := zip.NewWriter(&buf)
+	for name, data := range map[string]string{"index.html": "test", "main.js": src.String(), "asset.txt": "extra"} {
+		file, err := w.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write([]byte(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	write(server(root), append([]byte("server\n"), buf.Bytes()...))
+	for _, version := range []string{"2.40.0", "9.81.0-beta.3"} {
+		write(filepath.Join(resources(root), "app.asar"), compatibleShell(t, p, version))
+		got, err := run([]string{"check", "--app", root})
+		if err != nil || !strings.HasPrefix(got, "Compatible Antigravity Desktop "+version+":") {
+			t.Fatalf("check %s: %s %v", version, got, err)
+		}
+		if exists(stateDir(root, version)) {
+			t.Fatal("check created a backup")
+		}
 	}
 }

@@ -56,7 +56,22 @@ func run(args []string) (string, error) {
 	if e != nil {
 		return "", e
 	}
-	state := stateDir(root)
+	var version, state string
+	if exists(root) {
+		version, e = installedVersion(root)
+		if e != nil {
+			return "", e
+		}
+		state = stateDir(root, version)
+	} else {
+		state, e = pendingBackup(root)
+		if e != nil {
+			return "", e
+		}
+		if state == "" {
+			return "", fmt.Errorf("missing application and no interrupted operation for %s", root)
+		}
+	}
 	if exists(state) {
 		r, e := receiptAt(state, root)
 		if e != nil {
@@ -97,10 +112,10 @@ func run(args []string) (string, error) {
 			if e = checkCompatible(root, p); e != nil {
 				return "", e
 			}
-			return "Compatible Antigravity Desktop 2.40.0: " + root, nil
+			return "Compatible Antigravity Desktop " + version + ": " + root, nil
 		}
-		fmt.Println("Checking installation:", root)
-		if e = install(root, p, *identity); e != nil {
+		fmt.Println("Checking Antigravity", version, "in", root)
+		if e = install(root, p, *identity, version); e != nil {
 			return "", e
 		}
 	}
