@@ -4,7 +4,7 @@
 
 ## Before you start
 
-This release targets **Antigravity Desktop 2.39.0** on Apple Silicon and Intel. Patching changes the signed application bundle. To sign the modified app, you need a valid **Apple Development** or **Developer ID Application** identity with its private key in your Keychain. Check in Terminal:
+This release targets **Antigravity Desktop 2.40.0** on Apple Silicon and Intel. Patching changes the signed application bundle. To sign the modified app, you need a valid **Apple Development** or **Developer ID Application** identity with its private key in your Keychain. Check in Terminal:
 
 ```sh
 security find-identity -v -p codesigning
@@ -14,7 +14,7 @@ If no matching identity appears, stop here. This release archive is distributed 
 
 ## Install
 
-1. Download and fully extract `AntiGravity-SKVOZA-UI-2.39.0-r5-macOS.zip`, for example into Downloads. Keep the installer outside `Antigravity.app`. [Download the archive](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.39.0-r5/AntiGravity-SKVOZA-UI-2.39.0-r5-macOS.zip)
+1. Download and fully extract `AntiGravity-SKVOZA-UI-2.40.0-r6-macOS.zip`, for example into Downloads. Keep the installer outside `Antigravity.app`. [Download the archive](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/v2.40.0-r6/AntiGravity-SKVOZA-UI-2.40.0-r6-macOS.zip)
 2. Save your work and quit Antigravity using **⌘Q** or **Quit Antigravity**. You need permission to write to the directory containing `Antigravity.app` and free space for one more copy of the app.
 3. Open `Install.command` in Finder. It looks in `/Applications` and `~/Applications`, selects an available signing identity, signs the patched copy, and verifies its signature before swapping the bundles.
 4. After `UI patch installed`, launch Antigravity from Applications. Right-click a local file link in chat and look for **Show in Finder**. macOS may ask for permissions again because the signing identity has changed.

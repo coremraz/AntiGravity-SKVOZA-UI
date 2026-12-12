@@ -12,11 +12,11 @@ assert SPEC and SPEC.loader
 models = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(models)
 
-SOURCE = '''function pGd({conversationId:a,title:b,subtitle:c,loading:d,canceled:f}){F.createElement("span",{"data-testid":"coordinator-card-title",title:z,className:"text-base truncate flex-1 min-w-0"},z)),t&&}
-function Erd({conversationId:a,title:b,subtitle:c,canceled:d}){F.createElement("span",{className:C},z),l&&F.createElement(Ard,{neon:v,running:d})}
-F$d=({panelScope:a,tabId:b})=>{a=A$d(a,b);b=a?.title;a=P3b(a?.childCascadeId)?.toolSummary||b||"Subagent";return F.createElement("span",{"data-testid":"subagent-tab-header-title",title:a,className:"min-w-0 truncate font-medium"},a)};'''
+SOURCE = '''function tId({conversationId:a,title:b,subtitle:c,loading:d,canceled:f}){F.createElement("span",{"data-testid":"coordinator-card-title",title:z,className:"text-base truncate flex-1 min-w-0"},z)),t&&}
+function Erd({conversationId:a,title:b,subtitle:c,canceled:d}){F.createElement("span",{className:C},z),l&&F.createElement(gtd,{neon:v,running:d})}
+gde=({panelScope:a,tabId:b})=>{a=bde(a,b);b=a?.title;a=g8b(a?.childCascadeId)?.toolSummary||b||"Subagent";return F.createElement("span",{"data-testid":"subagent-tab-header-title",title:a,className:"min-w-0 truncate font-medium"},a)};'''
 
-SOURCE += 'getCascadeTrajectory:async u=>g(x=>ima( a.isPreview&&"italic")},u),r&&!q&&t&&F.createElement'
+SOURCE += 'getCascadeTrajectory:async u=>g(x=>mma( a.isPreview&&"italic")},u),\nr&&!q&&t&&F.createElement'
 
 class ModelPatchTests(unittest.TestCase):
     def _installed_bundle(self):
@@ -25,7 +25,7 @@ class ModelPatchTests(unittest.TestCase):
             return Path(override).read_text(encoding="utf-8")
         server = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "antigravity" / "resources" / "bin" / "language_server.exe"
         if not server.is_file():
-            self.skipTest("Set AGY_TEST_UI or install Antigravity 2.39.0")
+            self.skipTest("Set AGY_TEST_UI or install Antigravity 2.40.0")
         patch_root = str(PATCH.parent)
         sys.path.insert(0, patch_root)
         try:

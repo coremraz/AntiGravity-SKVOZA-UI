@@ -1,4 +1,4 @@
-// The native composer calls pUb before its inline converters.
+// The native composer calls BYb before its inline converters.
 const agyDroppedMeta = new Map();
 let agyDropWithAlt = false;
 window.addEventListener("drop", event => {
@@ -9,24 +9,24 @@ const agyChipStyle = document.createElement("style");
 agyChipStyle.textContent = '[data-agy-local-file-meta]::after{content:" · " attr(data-agy-local-file-meta);opacity:.72;font-size:.9em}';
 document.head?.append(agyChipStyle);
 
-function pUb(file, allowVideo) {
-  const local = My(file);
+function BYb(file, allowVideo) {
+  const local = qy(file);
   if (!local) return;
   const mime = file.type.toLowerCase(), name = file.name;
   const choice = globalThis.agyLocalUI?.items("dropHandlers", local)[0]?.action;
   const fileLimit = 20 * 1024 * 1024;
   if (agyDropWithAlt || choice === "reference" || file.size > fileLimit) return local;
   // Use precisely the branches the shipped inline converter can consume.
-  if (Cy(name,mime) || Ey(name,mime)) return file.size > 10 * 1024 * 1024 ? local : undefined;
-  if (Dy(name,mime)) return file.size > 1024 * 1024 ? local : undefined;
-  if (a_a(name,mime)) return local;
+  if (gy(name,mime) || iy(name,mime)) return file.size > 10 * 1024 * 1024 ? local : undefined;
+  if (hy(name,mime)) return file.size > 1024 * 1024 ? local : undefined;
+  if (a0a(name,mime)) return local;
   if (["image/png","image/jpeg","image/gif","image/svg+xml","image/webp"].includes(mime) ||
-      VZa(name,mime) || (allowVideo && IZa.includes(mime))) return;
+      V_a(name,mime) || (allowVideo && I_a.includes(mime))) return;
   return local;
 }
 
 function agyRememberReference(path, file) {
-  const uri = BC(path).toString();
+  const uri = IC(path).toString();
   const entry = { meta: {path, name:file.name, size:file.size} };
   agyDroppedMeta.delete(uri);
   if (agyDroppedMeta.size >= 128) agyDroppedMeta.delete(agyDroppedMeta.keys().next().value);

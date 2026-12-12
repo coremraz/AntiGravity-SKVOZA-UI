@@ -13,7 +13,7 @@ import (
 type receipt struct{ Root, Original, Installed string }
 
 func stateDir(root string) string {
-	return filepath.Join(filepath.Dir(root), "."+filepath.Base(root)+".agy-ui-2.39.0")
+	return filepath.Join(filepath.Dir(root), "."+filepath.Base(root)+".agy-ui-2.40.0")
 }
 func slot(dir, name string) string {
 	if runtime.GOOS == "darwin" {

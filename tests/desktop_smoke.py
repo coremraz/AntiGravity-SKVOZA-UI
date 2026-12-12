@@ -13,6 +13,8 @@ import urllib.request
 import psutil
 from playwright.sync_api import sync_playwright
 
+HUB_ORIGINS = ("http://127.0.0.1:", "https://127.0.0.1:")
+
 
 def smoke(desktop, menu_image=None):
     executable = desktop/"Antigravity.exe"
@@ -59,7 +61,7 @@ def smoke(desktop, menu_image=None):
             while time.monotonic()<deadline:
                 try:
                     with local.open("http://127.0.0.1:"+port+"/json/list",timeout=1) as targets:
-                        if any(t["url"].startswith("https://127.0.0.1:") for t in json.load(targets)): break
+                        if any(t["url"].startswith(HUB_ORIGINS) for t in json.load(targets)): break
                 except OSError:
                     pass
                 time.sleep(.15)
@@ -69,7 +71,7 @@ def smoke(desktop, menu_image=None):
                 while time.monotonic()<deadline and page is None:
                     for ctx in browser.contexts:
                         for item in ctx.pages:
-                            if item.url.startswith("https://127.0.0.1:"):
+                            if item.url.startswith(HUB_ORIGINS):
                                 page=item
                                 break
                     if page is None:
@@ -169,29 +171,29 @@ def smoke(desktop, menu_image=None):
                 probe = """window.agyQaPane=async function(uri,size){
                   const provider={agyDesktopFileProvider:true,isLocalConversation:()=>true,
                     stat:async()=>({size,mtime:1}),readFile:()=>{throw Error('full file read')}};
-                  const q=await beb(sg(uri),provider,{conversationId:'offline-test'});
+                  const q=await Rgb(Cg(uri),provider,{conversationId:'offline-test'});
                   if(q?.data?.agySize!==size)throw Error('missing streamed native media: '+q?.error);
                   const root=document.createElement('div');root.style.cssText='position:fixed;inset:30px;background:var(--card);z-index:9999';
                   document.body.append(root);
-                  (0,zo.createRoot)(root).render(F.createElement(nDd,{blobUrl:q.data.blobUrl,textByteSize:size,defaultPan:true},F.createElement('img',{src:q.data.blobUrl,style:{width:200}})));
+                  (0,$n.createRoot)(root).render(F.createElement(VFd,{blobUrl:q.data.blobUrl,textByteSize:size,defaultPan:true},F.createElement('img',{src:q.data.blobUrl,style:{width:200}})));
                 };
                 window.agyQaModel=function(){
                   const step={step:{case:'plannerResponse'},metadata:{generatorModel:1535}};
-                  const child={trajectorySlice:{stepsInSlice:[step],stepsSlice:Ld,totalStepsLength:1,totalGeneratorMetadataLength:1}};
+                  const child={trajectorySlice:{stepsInSlice:[step],stepsSlice:Sd,totalStepsLength:1,totalGeneratorMetadataLength:1}};
                   const provider={getState:()=>child,onDidChange:()=>({dispose(){}})};
                   const generators={listen:()=>()=>{},peek:()=>provider};
                   const status={trajectorySummaries:{summaries:{}}};
                   const redux={store:{getState:()=>status},subscription:{addNestedSub:()=>()=>{}}};
-                  const service=SDb({async getCascadeTrajectoryGeneratorMetadata(request){
+                  const service=pHb({async getCascadeTrajectoryGeneratorMetadata(request){
                     if(request.generatorMetadataOffset!==0||request.cascadeId!=='fixture')throw Error('wrong request');
-                    return {generatorMetadata:[Dc(M.CortexStepGeneratorMetadataSchema,{stepIndices:[0],metadata:{case:'chatModel',
+                    return {generatorMetadata:[zc(L.CortexStepGeneratorMetadataSchema,{stepIndices:[0],metadata:{case:'chatModel',
                       value:{model:1535,responseModelFull:'gemini-4-neon',modelDisplayName:'Gemini 4 Neon (XHigh)'}}})]};
                   }},{disableLocalFocusTracking:true});
                   const host=document.createElement('div');host.id='agy-qa-badge';document.body.append(host);
-                  (0,zo.createRoot)(host).render(F.createElement(hm.Provider,{value:redux},F.createElement(YH.Provider,{value:generators},
-                    F.createElement(bA.Provider,{value:service},F.createElement(agyActualModelBadge,{conversationId:'fixture'})))));
+                  (0,$n.createRoot)(host).render(F.createElement(nm.Provider,{value:redux},F.createElement($H.Provider,{value:generators},
+                    F.createElement(Nz.Provider,{value:service},F.createElement(agyActualModelBadge,{conversationId:'fixture'})))));
                 };"""
-                anchor = "function pGd({conversationId:"
+                anchor = "function tId({conversationId:"
                 shipped_js = (bundle/"main.js").read_bytes().decode("utf-8")
                 assert shipped_js.count(anchor) == 1
                 page.route("**/main.js", lambda route: route.fulfill(content_type="text/javascript", body=shipped_js.replace(anchor,probe+anchor)))

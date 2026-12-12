@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-const stockReleaseURL = "https://antigravity.google/releases/?tab=hub&version=2.39.0"
+const stockReleaseURL = "https://antigravity.google/releases/?tab=hub&version=2.40.0"
 
 type replacement struct{ Before, After string }
 
@@ -104,8 +104,8 @@ func patchShell(raw []byte, p *release) ([]byte, error) {
 	if err = json.Unmarshal(pkg, &meta); err != nil {
 		return nil, fmt.Errorf("invalid package.json: %w", err)
 	}
-	if meta.Version != "2.39.0" {
-		return nil, fmt.Errorf("Antigravity App version %q; this patch targets 2.39.0", meta.Version)
+	if meta.Version != "2.40.0" {
+		return nil, fmt.Errorf("Antigravity App version %q; this patch targets 2.40.0", meta.Version)
 	}
 	dir, _ := a.files["dist"].(map[string]any)
 	files, _ := dir["files"].(map[string]any)

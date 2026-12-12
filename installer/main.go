@@ -97,7 +97,7 @@ func run(args []string) (string, error) {
 			if e = checkCompatible(root, p); e != nil {
 				return "", e
 			}
-			return "Compatible Antigravity Desktop 2.39.0: " + root, nil
+			return "Compatible Antigravity Desktop 2.40.0: " + root, nil
 		}
 		fmt.Println("Checking installation:", root)
 		if e = install(root, p, *identity); e != nil {

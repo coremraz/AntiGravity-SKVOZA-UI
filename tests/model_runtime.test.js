@@ -11,12 +11,12 @@ const states = {
   parentB: { trajectorySlice: { stepsInSlice: [{ stepIndex: 1, step: { case: "plannerResponse" }, metadata: { generatorModel: 3 } }] } },
   childB: { trajectorySlice: { stepsInSlice: [{ stepIndex: 3, step: { case: "plannerResponse" }, metadata: { generatorModel: 3 } }] } },
 };
-const context = { console, document: { createElement: () => ({}), head: { append() {} } }, I: { Model: { UNSPECIFIED: 0, 1: "MODEL_GEMINI_FLASH", 2: "MODEL_CLAUDE_SONNET", 3: "MODEL_GPT_5" } }, F: { createElement: (type, props, ...children) => ({ type, props: props || {}, children }), useState: value => [typeof value === "function" ? value() : value], useEffect() {} }, jj: value => value, bj: undefined, $H: id => states[id], mm: (provider, options) => options.selector(provider), Rd: (bounds,total) => ({startIndex: Math.max(0, bounds?.startIndex < 0 ? total+bounds.startIndex : bounds?.startIndex || 0)}), P3b: id => ({ parentId: id === "childA" ? "parentA" : "parentB" }), globalThis: {} };
+const context = { console, document: { createElement: () => ({}), head: { append() {} } }, H: { Model: { UNSPECIFIED: 0, 1: "MODEL_GEMINI_FLASH", 2: "MODEL_CLAUDE_SONNET", 3: "MODEL_GPT_5" } }, F: { createElement: (type, props, ...children) => ({ type, props: props || {}, children }), useState: value => [typeof value === "function" ? value() : value], useEffect() {} }, zj: value => value, tj: undefined, bI: id => states[id], sm: (provider, options) => options.selector(provider), Ud: (bounds,total) => ({startIndex: Math.max(0, bounds?.startIndex < 0 ? total+bounds.startIndex : bounds?.startIndex || 0)}), g8b: id => ({ parentId: id === "childA" ? "parentA" : "parentB" }), globalThis: {} };
 vm.createContext(context);
-context.I.Model[1535] = "PLACEHOLDER_M535";
-context.I.Model.PLACEHOLDER_M535 = 1535;
-context.bA = {}; context.F$a = {}; context.F.useContext = () => null;
-context.lm = () => ({clientModelConfigs: []});
+context.H.Model[1535] = "PLACEHOLDER_M535";
+context.H.Model.PLACEHOLDER_M535 = 1535;
+context.Nz = {}; context.Ubb = {}; context.F.useContext = () => null;
+context.rm = () => ({clientModelConfigs: []});
 vm.runInContext(runtime, context);
 const first = context.agyModelBadgeDetails(states.childA, states.parentA);
 const repeatedRender = context.agyModelBadgeDetails(states.childA, states.parentA);

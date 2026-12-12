@@ -16,7 +16,7 @@ func TestPatchRepackedShell(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	original, err := parseShell(testAsar(t, "2.39.0"))
+	original, err := parseShell(testAsar(t, "2.40.0"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestIncompatibleInstallStopsBeforeBackup(t *testing.T) {
 		label, guidance string
 		data            []byte
 	}{
-		{"missing entry points", "missing dist/", testAsar(t, "2.39.0")},
+		{"missing entry points", "missing dist/", testAsar(t, "2.40.0")},
 		{"other version", "2.38.0", testAsar(t, "2.38.0")},
 		{"truncated archive", "truncated ASAR", []byte("damaged")},
 	} {

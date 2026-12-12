@@ -10,9 +10,9 @@ function agyModelFamily(modelName) {
 }
 
 function agyEnumModelName(rawModel, configs = []) {
-  const code = typeof rawModel === "string" ? rawModel.trim().replace(/^MODEL_/i, "") : I.Model[rawModel];
+  const code = typeof rawModel === "string" ? rawModel.trim().replace(/^MODEL_/i, "") : H.Model[rawModel];
   if (!rawModel || !code || /^(UNSPECIFIED|inherit|flash|auto)$/i.test(code)) return undefined;
-  const value = typeof rawModel === "number" ? rawModel : I.Model[code];
+  const value = typeof rawModel === "number" ? rawModel : H.Model[code];
   const config = configs.find(row => row.modelOrAlias?.choice?.case === "model" && row.modelOrAlias.choice.value === value);
   if (config?.label) return config.label;
   if (!/^PLACEHOLDER[ _]|^\d+$/i.test(code)) return code.replace(/^MODEL_/, "").replace(/_/g, " ");
@@ -47,7 +47,7 @@ function agyModelTimeline(agentState, configs = [], extra = []) {
     const model = agyActualModelFromGenerator(generator);
     for (const index of generator?.stepIndices || []) if (model) modelForStep.set(Number(index), model);
   }
-  const startIndex = Rd(slice?.stepsSlice, slice?.totalStepsLength ?? slice?.stepsInSlice?.length ?? 0).startIndex;
+  const startIndex = Ud(slice?.stepsSlice, slice?.totalStepsLength ?? slice?.stepsInSlice?.length ?? 0).startIndex;
   const events = (slice?.stepsInSlice || []).map((step, order) => {
     if (step?.step?.case !== "plannerResponse") return undefined;
     const index = Number(step?.stepIndex ?? startIndex + order);
@@ -101,7 +101,7 @@ function agyUseMissingModels(service, id, state, includeUnopened = false) {
   const slice = state?.trajectorySlice;
   const steps = slice?.stepsInSlice || [];
   const pos = steps.findLastIndex(step => step?.step?.case === "plannerResponse");
-  const index = pos < 0 ? -1 : steps[pos].stepIndex ?? Rd(slice.stepsSlice, slice.totalStepsLength ?? steps.length).startIndex + pos;
+  const index = pos < 0 ? -1 : steps[pos].stepIndex ?? Ud(slice.stepsSlice, slice.totalStepsLength ?? steps.length).startIndex + pos;
   const total = slice?.totalGeneratorMetadataLength || 0;
   const missing = !slice?.generatorMetadatasInSlice?.some(row => (index < 0 || row.stepIndices?.includes(index)) && agyActualModelFromGenerator(row));
   const [result, setResult] = F.useState(null);
@@ -122,15 +122,15 @@ function agyUseMissingModels(service, id, state, includeUnopened = false) {
 }
 
 function agyActualModelBadge({ conversationId, compact }) {
-  // This is the same optimistic provider used by pGd for an unopened worker
+  // This is the same optimistic provider used by tId for an unopened worker
   // card. It exposes the first streamed response before the subagent tab exists.
-  const childProvider = $H(conversationId);
-  const childState = mm(childProvider ?? bj, {selector: jj});
-  const parentId = P3b(conversationId)?.parentId;
-  const parentProvider = $H(parentId);
-  const parentState = mm(parentProvider ?? bj, {selector: jj});
-  const service = F.useContext(bA);
-  const configs = lm(F$a)?.clientModelConfigs || [];
+  const childProvider = bI(conversationId);
+  const childState = sm(childProvider ?? tj, {selector: zj});
+  const parentId = g8b(conversationId)?.parentId;
+  const parentProvider = bI(parentId);
+  const parentState = sm(parentProvider ?? tj, {selector: zj});
+  const service = F.useContext(Nz);
+  const configs = rm(Ubb)?.clientModelConfigs || [];
   const childRows = agyUseMissingModels(service, conversationId, childState, true);
   const parentRows = agyUseMissingModels(service, parentId, parentState);
   const details = agyModelBadgeDetails(childState, parentState, configs, childRows, parentRows);

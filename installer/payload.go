@@ -117,7 +117,7 @@ func stockArchive(f *os.File, p *release) (*zip.Reader, error) {
 		}
 		offset += int64(n - len(prefix) + 1)
 	}
-	return nil, fmt.Errorf("the embedded Antigravity 2.39.0 interface required by the UI patch was not found in %s", f.Name())
+	return nil, fmt.Errorf("the embedded Antigravity 2.40.0 interface required by the UI patch was not found in %s", f.Name())
 }
 func renderTo(z *zip.Reader, out string, p *release) error {
 	if err := os.Mkdir(out, 0755); err != nil {

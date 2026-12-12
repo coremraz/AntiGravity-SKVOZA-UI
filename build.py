@@ -1,4 +1,4 @@
-"""Build a separate Windows Antigravity 2.39.0 desktop from the installed copy."""
+"""Build a separate Windows Antigravity 2.40.0 desktop from the installed copy."""
 
 import argparse
 import hashlib
@@ -19,8 +19,8 @@ from media import transform as patch_media
 from models import transform as patch_models
 
 HERE = Path(__file__).resolve().parent
-ASAR_HASH = "5648860bfb7c4ed5fca02c94a1f5bc3b373efd906c9b91f11eeab5b605610677"
-UI_HASH = "e7d4992fa2388334a410049d29fc81c5bde46bfb22c9da3bbec53568c87b51a0"
+ASAR_HASH = "2b9919d7afadf9209fecbdff9ec967cd601a68fc562a14521ad866a99270e396"
+UI_HASH = "a6b3efbc4b393dcf85219a31d66e27cedc233cfc83312e1e9765db76b4fb37e8"
 BLOCK = 4 * 1024 * 1024
 
 
@@ -97,8 +97,8 @@ def patch_shell(raw, *, in_place=False):
     manifest = tree["files"]["package.json"]
     start = int(manifest["offset"])
     version = json.loads(payload[start:start+manifest["size"]]).get("version")
-    if version != "2.39.0":
-        raise ValueError(f"Antigravity App version {version!r}; this patch targets 2.39.0")
+    if version != "2.40.0":
+        raise ValueError(f"Antigravity App version {version!r}; this patch targets 2.40.0")
     for name in ("preview.cjs", "dimensions.cjs"):
         if name in dist:
             raise ValueError(f"dist/{name} already exists; check for a previous patch")
@@ -174,7 +174,7 @@ def build(install, target, manifests):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install", type=Path, default=Path(os.environ.get("LOCALAPPDATA", "."))/"Programs/antigravity")
-    parser.add_argument("--output", type=Path, default=HERE/"Desktop-2.39.0-r3")
+    parser.add_argument("--output", type=Path, default=HERE/"Desktop-2.40.0-r6")
     parser.add_argument("--plugin", action="append", default=[], type=Path, help="Local UI contribution manifest")
     args = parser.parse_args()
     try:

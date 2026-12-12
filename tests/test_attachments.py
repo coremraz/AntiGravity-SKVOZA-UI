@@ -31,7 +31,7 @@ def _ui_source(test: unittest.TestCase) -> str:
         / "language_server.exe"
     )
     if not server.is_file():
-        test.skipTest("Set AGY_TEST_UI or install Antigravity 2.39.0 for bundle syntax checking")
+        test.skipTest("Set AGY_TEST_UI or install Antigravity 2.40.0 for bundle syntax checking")
 
     patch_root = str(PATCH.parents[0])
     sys.path.insert(0, patch_root)
@@ -67,10 +67,10 @@ class AttachmentPatchTests(unittest.TestCase):
 
     def test_selector_creates_path_mentions_without_file_reads_or_uploads(self) -> None:
         bundle = _ui_source(self)
-        codecs = bundle[bundle.index("var IZa="):bundle.index("function c_a(a,b=")]
-        native_mention = bundle[bundle.index("function N2a(a,b)"):bundle.index("var O2a=a=>")]
-        start = bundle.index("bo=(0,F.useCallback)(Ub=>") + len("bo=(0,F.useCallback)(")
-        handle_paths = bundle[start:bundle.index(",[mr,jn,Ac])",start)]
+        codecs = bundle[bundle.index("var I_a="):bundle.index("function c0a(a,b=")]
+        native_mention = bundle[bundle.index("function B4a(a,b)"):bundle.index("var C4a=a=>")]
+        start = bundle.index("Jr=(0,F.useCallback)(Qc=>") + len("Jr=(0,F.useCallback)(")
+        handle_paths = bundle[start:bundle.index(",[jj,xi,Ea])",start)]
         harness = Path(__file__).with_name("attachments.test.cjs").read_text(encoding="utf-8")
         for name, value in [("CODECS",codecs),("MENTION",native_mention),("HANDLE",handle_paths),
                             ("RUNTIME",attachments._PATH_SELECTOR),("DROP",attachments._ROUTED_DROP)]:
