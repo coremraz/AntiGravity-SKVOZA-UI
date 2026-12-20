@@ -22,17 +22,19 @@
 
 | Система | Архив для x64 и ARM64 | Пошаговая инструкция |
 |---|---|---|
-| Windows | [Скачать ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r7/AntiGravity-SKVOZA-UI-r7-Windows.zip) | [Windows на русском](docs/windows.ru.md) |
-| macOS | [Скачать ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r7/AntiGravity-SKVOZA-UI-r7-macOS.zip) | [macOS на русском](docs/macos.ru.md) |
-| Linux | [Скачать TAR.GZ](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r7/AntiGravity-SKVOZA-UI-r7-Linux.tar.gz) | [Linux на русском](docs/linux.ru.md) |
+| Windows | [Скачать ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r8/AntiGravity-SKVOZA-UI-r8-Windows.zip) | [Windows на русском](docs/windows.ru.md) |
+| macOS | [Скачать ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r8/AntiGravity-SKVOZA-UI-r8-macOS.zip) | [macOS на русском](docs/macos.ru.md) |
+| Linux | [Скачать TAR.GZ](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r8/AntiGravity-SKVOZA-UI-r8-Linux.tar.gz) | [Linux на русском](docs/linux.ru.md) |
 
 В архиве есть установщик, деинсталлятор и инструкции на двух языках. Патч предназначен для приложения **Antigravity Desktop**. Отдельная Antigravity IDE не поддерживается.
 
-**После обновления Antigravity** полностью закройте приложение и снова запустите тот же `Install`. Начиная с r7 установщик проверяет участки кода, от которых зависит патч. Если они совместимы, смена номера версии или переупаковка приложения не мешают установке. Если нужный код изменился, установщик остановится до замены приложения и укажет причину. Для проверки без установки запустите `Check`.
+**Автопатчер для Windows.** Распакуйте ZIP и запустите `AutoPatch.exe`. После подтверждения он проверяет Antigravity каждые 10 минут и применяет патч к совместимому обновлению после выхода из приложения. Раз в сутки он проверяет GitHub и сообщает о новой версии патча. Между проверками фоновый процесс не нужен. [Включение и отключение](docs/windows.ru.md#autopatch).
 
-Установщик хранит отдельную резервную копию для каждой версии. `Uninstall` возвращает оригинал текущей версии. Патч проверен на 2.40.0. Если у вас уже работает r6, переустанавливать его не нужно. Для 2.39.0 используйте [r5](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.39.0-r5).
+**Ручная установка после обновления Antigravity.** Полностью закройте приложение и снова запустите тот же `Install`. Начиная с r7 установщик проверяет участки кода, от которых зависит патч. Если они совместимы, смена номера версии или переупаковка приложения не мешают установке. Если нужный код изменился, установщик остановится до замены приложения и укажет причину. Для проверки без установки запустите `Check`.
 
-**Для macOS** потребуется действующий сертификат Apple Development или Developer ID Application с приватным ключом в Связке ключей. Установка и откат проверены на Windows x64 и Linux x64. Для Mac сверены исходные пакеты Intel и Apple Silicon. Запуск на самом Mac пока не проверен.
+Установщик хранит отдельную резервную копию для каждой версии. `Uninstall` возвращает оригинал текущей версии. Выпуск поддерживает интерфейсы 2.40.0 и 2.42.0. Если у вас уже работает r6 или r7, ручная переустановка не нужна. Для 2.39.0 используйте [r5](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.39.0-r5).
+
+**Для macOS** потребуется действующий сертификат Apple Development или Developer ID Application с приватным ключом в Связке ключей. В r8 установка и откат проверены на Windows x64. Пакеты для Linux, macOS и Windows ARM64 собраны, но для этого выпуска запуск на этих платформах не проверялся.
 
 ## Что попробовать
 
@@ -41,4 +43,4 @@
 - Откройте изображение в основном чате — оно появится в правой панели. Во вкладке субагента наведение показывает миниатюру, клик открывает QuickLook, а Esc возвращает к прежнему месту. Колесо меняет масштаб, левая кнопка перемещает изображение.
 - Посмотрите на бейдж в карточке и на вкладке субагента. Он показывает модель по данным состоявшейся генерации. `≠` отмечает отличие семейства от родителя, `↻` — смену модели в доступных шагах. Пока имя неизвестно, видно «Модель не указана».
 
-Для изменения патча и сборки установщиков есть [руководство по сборке](docs/build.md). Контрольные суммы опубликованы вместе с [выпуском r7](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/r7).
+Для изменения патча и сборки установщиков есть [руководство по сборке](docs/build.md). Контрольные суммы опубликованы вместе с [выпуском r8](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/r8).

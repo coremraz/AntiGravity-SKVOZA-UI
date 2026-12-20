@@ -51,7 +51,9 @@ def _ui_source(test: unittest.TestCase) -> str:
 class AttachmentPatchTests(unittest.TestCase):
     def test_actual_bundle_is_syntactically_valid_after_transform(self) -> None:
         bundle = _ui_source(self)
-        patched = attachments.transform(bundle)
+        import renderer42
+        patched = (renderer42.transform(bundle,renderer42.attachment_rules())
+                   if renderer42.MARK in bundle else attachments.transform(bundle))
         with tempfile.NamedTemporaryFile(
             mode="w", suffix=".js", encoding="utf-8", delete=False
         ) as output:
@@ -67,13 +69,24 @@ class AttachmentPatchTests(unittest.TestCase):
 
     def test_selector_creates_path_mentions_without_file_reads_or_uploads(self) -> None:
         bundle = _ui_source(self)
-        codecs = bundle[bundle.index("var I_a="):bundle.index("function c0a(a,b=")]
-        native_mention = bundle[bundle.index("function B4a(a,b)"):bundle.index("var C4a=a=>")]
-        start = bundle.index("Jr=(0,F.useCallback)(Qc=>") + len("Jr=(0,F.useCallback)(")
-        handle_paths = bundle[start:bundle.index(",[jj,xi,Ea])",start)]
+        import renderer42
+        if renderer42.MARK in bundle:
+            codecs = bundle[bundle.index("var J2a="):bundle.index("function t3a(a,b=")]
+            native_mention = bundle[bundle.index("function O7a(a,b)"):bundle.index("var P7a=a=>")]
+            start = bundle.index("rf=(0,H.useCallback)(Tc=>") + len("rf=(0,H.useCallback)(")
+            handle_paths = bundle[start:bundle.index(",[bd,df,xc])",start)]
+            runtime, drop, _ = [after for _,after,*rest in renderer42.attachment_rules()]
+        else:
+            runtime,drop=attachments._PATH_SELECTOR,attachments._ROUTED_DROP
+            codecs = bundle[bundle.index("var I_a="):bundle.index("function c0a(a,b=")]
+            native_mention = bundle[bundle.index("function B4a(a,b)"):bundle.index("var C4a=a=>")]
+            start = bundle.index("Jr=(0,F.useCallback)(Qc=>") + len("Jr=(0,F.useCallback)(")
+            handle_paths = bundle[start:bundle.index(",[jj,xi,Ea])",start)]
         harness = Path(__file__).with_name("attachments.test.cjs").read_text(encoding="utf-8")
+        if renderer42.MARK in bundle:
+            harness = renderer42.rename(harness,dict(qy="jy",IC="bD",zc="Ec",H="J",Yy="Uy",ac="Ib",xQb="GXb",jj="bd",BYb="n2b",q="r"))
         for name, value in [("CODECS",codecs),("MENTION",native_mention),("HANDLE",handle_paths),
-                            ("RUNTIME",attachments._PATH_SELECTOR),("DROP",attachments._ROUTED_DROP)]:
+                            ("RUNTIME",runtime),("DROP",drop)]:
             harness = harness.replace("/*"+name+"*/",value)
         result = subprocess.run(["node","-"],input=harness,capture_output=True,text=True,encoding="utf-8")
         self.assertEqual(result.returncode,0,result.stderr)

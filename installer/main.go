@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -9,6 +10,21 @@ import (
 	"runtime"
 	"strings"
 )
+
+var errRunning = errors.New("quit Antigravity completely, including its tray/menu-bar process, then run again")
+var errIncompatible = errors.New("incompatible installation")
+
+func autoPauseFile(root string) string {
+	if runtime.GOOS != "windows" || os.Getenv("LOCALAPPDATA") == "" {
+		return ""
+	}
+	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "AntiGravity-SKVOZA-UI", "Auto")
+	target, err := os.ReadFile(filepath.Join(dir, "target.txt"))
+	if err != nil || !strings.EqualFold(string(target), root) {
+		return ""
+	}
+	return filepath.Join(dir, "paused")
+}
 
 func run(args []string) (string, error) {
 	exe, _ := os.Executable()
@@ -25,10 +41,14 @@ func run(args []string) (string, error) {
 		return "", fmt.Errorf("use install, uninstall or check")
 	}
 	f := flag.NewFlagSet("AntiGravity-SKVOZA-UI "+mode, flag.ContinueOnError)
+	automatic := f.Bool("automatic", false, "only install on a closed, compatible application")
 	app := f.String("app", "", "installed Antigravity directory or .app")
 	identity := f.String("identity", "", "macOS signing identity (SHA-1 or exact name)")
 	if e := f.Parse(args); e != nil {
 		return "", e
+	}
+	if *automatic && (mode != "install" || *app == "") {
+		return "", fmt.Errorf("automatic install needs an explicit app")
 	}
 	if f.NArg() != 0 {
 		return "", fmt.Errorf("unexpected argument; use --app \"path\"")
@@ -52,6 +72,20 @@ func run(args []string) (string, error) {
 		return "", e
 	}
 	defer unlock()
+	pause := autoPauseFile(root)
+	if *automatic {
+		if pause == "" || exists(pause) || !exists(root) {
+			return "", fmt.Errorf("automatic patching is not enabled for this app")
+		}
+		if e = ensureClosed(root); e != nil {
+			return "", e
+		}
+	}
+	if mode == "uninstall" && pause != "" {
+		if e = os.WriteFile(pause, []byte("Uninstall requested\n"), 0600); e != nil {
+			return "", e
+		}
+	}
 	p, e := payload()
 	if e != nil {
 		return "", e
@@ -73,6 +107,9 @@ func run(args []string) (string, error) {
 		}
 	}
 	if exists(state) {
+		if *automatic {
+			return "", fmt.Errorf("%w: existing backup for this app, run Check", errIncompatible)
+		}
 		r, e := receiptAt(state, root)
 		if e != nil {
 			return "", e
@@ -131,6 +168,12 @@ func main() {
 	}
 	if runtime.GOOS == "windows" && len(os.Args) == 1 {
 		notice(msg, e != nil)
+	}
+	if errors.Is(e, errRunning) {
+		os.Exit(3)
+	}
+	if errors.Is(e, errIncompatible) {
+		os.Exit(4)
 	}
 	if e != nil {
 		os.Exit(1)

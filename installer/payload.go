@@ -23,7 +23,13 @@ type rendererRule struct {
 	Before, After, Label string
 	Count                int
 }
+type alternateRenderer struct {
+	Marker         string
+	UIDependencies map[string][]string
+	UIRules        []rendererRule
+}
 type release struct {
+	Alternate         *alternateRenderer
 	ShellRules        map[string][]replacement
 	ShellDependencies map[string][]string
 	Modules           map[string]string
@@ -135,7 +141,11 @@ func patchRenderer(src string, p *release) ([]byte, error) {
 	if strings.Contains(src, "/* ANTIGRAVITY_FILE_QUICKLOOK_V1 */") || strings.Contains(src, "function agyRememberReference(") {
 		return nil, fmt.Errorf("main.js already contains SKVOZA UI changes")
 	}
-	for label, keys := range p.UIDependencies {
+	deps, rules := p.UIDependencies, p.UIRules
+	if next := p.Alternate; next != nil && strings.Contains(src, next.Marker) {
+		deps, rules = next.UIDependencies, next.UIRules
+	}
+	for label, keys := range deps {
 		if err := checkBindings(src, "main.js: "+label, keys); err != nil {
 			return nil, err
 		}
@@ -144,8 +154,8 @@ func patchRenderer(src string, p *release) ([]byte, error) {
 		start int
 		rule  rendererRule
 	}
-	matches := make([]match, 0, len(p.UIRules))
-	for _, rule := range p.UIRules {
+	matches := make([]match, 0, len(rules))
+	for _, rule := range rules {
 		if rule.Before == "" || rule.Count < 1 {
 			return nil, fmt.Errorf("invalid edit for %s", rule.Label)
 		}

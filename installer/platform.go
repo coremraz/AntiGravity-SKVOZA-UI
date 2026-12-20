@@ -109,12 +109,11 @@ func ensureClosed(root string) error {
 	var names []string
 	switch runtime.GOOS {
 	case "windows":
-		cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "Get-Process -Name Antigravity,language_server -ErrorAction SilentlyContinue | ForEach-Object { if ($_.Path) { $_.Path } }; exit 0")
-		b, e := cmd.Output()
-		if e != nil {
-			return e
+		var err error
+		names, err = windowsProcesses()
+		if err != nil {
+			return err
 		}
-		names = strings.Split(string(b), "\n")
 	case "darwin":
 		b, e := exec.Command("/bin/ps", "-axo", "comm=").Output()
 		if e != nil {
@@ -135,7 +134,7 @@ func ensureClosed(root string) error {
 	}
 	for _, n := range names {
 		if inside(strings.TrimSpace(n), root) {
-			return fmt.Errorf("quit Antigravity completely, including its tray/menu-bar process, then run again")
+			return errRunning
 		}
 	}
 	return nil
@@ -146,6 +145,7 @@ func copyApp(src, dst string) error {
 		return command("/usr/bin/ditto", src, dst)
 	case "windows":
 		c := exec.Command("robocopy.exe", src, dst, "/E", "/SL", "/SJ", "/COPY:DAT", "/DCOPY:DAT", "/R:1", "/W:1", "/NFL", "/NDL", "/NJH", "/NJS", "/NP")
+		hideConsole(c)
 		data, err := c.CombinedOutput()
 		if err == nil || c.ProcessState != nil && c.ProcessState.ExitCode() >= 0 && c.ProcessState.ExitCode() < 8 {
 			return nil

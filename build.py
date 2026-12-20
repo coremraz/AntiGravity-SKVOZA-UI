@@ -12,10 +12,11 @@ import shutil
 import struct
 import tempfile
 import zipfile
+import renderer42
 
 from attachments import transform as patch_attachments
 from contributions import compile_registry
-from media import transform as patch_media
+from media import runtime_suffix as media_suffix, transform as patch_media
 from models import transform as patch_models
 
 HERE = Path(__file__).resolve().parent
@@ -175,9 +176,14 @@ def patch_web(source, registry, output):
         original.extractall(output)
     main = output/"main.js"
     original_js = main.read_bytes().decode("utf-8")
-    for label, bindings in UI_DEPENDENCIES.items():
+    updated = renderer42.MARK in original_js
+    deps = renderer42.DEPENDENCIES if updated else UI_DEPENDENCIES
+    for label, bindings in deps.items():
         check_dependencies(original_js, bindings, label)
-    text = patch_media(patch_models(patch_attachments(original_js)))
+    if updated:
+        text = renderer42.transform(original_js) + media_suffix()
+    else:
+        text = patch_media(patch_models(patch_attachments(original_js)))
     main.write_bytes((registry + "\n" + text).encode("utf-8"))
 
 
@@ -204,7 +210,7 @@ def build(install, target, manifests):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install", type=Path, default=Path(os.environ.get("LOCALAPPDATA", "."))/"Programs/antigravity")
-    parser.add_argument("--output", type=Path, default=HERE/"Desktop-r7")
+    parser.add_argument("--output", type=Path, default=HERE/"Desktop-r8")
     parser.add_argument("--plugin", action="append", default=[], type=Path, help="Local UI contribution manifest")
     args = parser.parse_args()
     try:

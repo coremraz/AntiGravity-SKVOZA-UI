@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"syscall"
 )
@@ -20,4 +21,6 @@ func lock(root string) (func(), error) {
 	}
 	return func() { f.Close() }, nil
 }
-func notice(text string, failed bool) {}
+func windowsProcesses() ([]string, error) { return nil, nil }
+func hideConsole(c *exec.Cmd)             {}
+func notice(text string, failed bool)     {}

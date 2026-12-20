@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -169,7 +170,11 @@ func modify(root string, p *release, identity string) error {
 }
 func install(root string, p *release, identity, version string) error {
 	if e := checkCompatible(root, p); e != nil {
-		return e
+		var pathErr *os.PathError
+		if errors.As(e, &pathErr) {
+			return e
+		}
+		return fmt.Errorf("%w: %w", errIncompatible, e)
 	}
 	if runtime.GOOS == "darwin" {
 		var e error

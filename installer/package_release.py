@@ -5,12 +5,16 @@ import io
 import os
 from pathlib import Path
 import stat
+import sys
 import subprocess
 import tarfile
 import tempfile
 import zipfile
 
 HERE=Path(__file__).resolve().parent
+sys.path.insert(0,str(HERE.parent))
+from autopatch.build import compile_host
+REVISION=8
 PRODUCT="AntiGravity-SKVOZA-UI"
 OUT=HERE.parent/"dist"
 UNIX='''#!/bin/sh
@@ -70,7 +74,12 @@ def build_archives():
                 items[action.title()+ext]=(script.encode(),0o755)
             for arch in ("amd64","arm64"):
                 items["bin/patch-"+arch+(".exe" if system=="windows" else "")]=(bins[system,arch],0o755)
-            prefix=PRODUCT+"-r7-"+label
+            if system=="windows":
+                host=dest/"AutoPatch.exe"
+                compile_host([bins[system,arch] for arch in ("amd64","arm64")],host,REVISION)
+                items["AutoPatch.exe"]=(host.read_bytes(),0o755)
+                items["Disable AutoPatch.cmd"]=(b'@echo off\r\n"%~dp0AutoPatch.exe" --disable\r\n',0o755)
+            prefix=f"{PRODUCT}-r{REVISION}-{label}"
             if system=="linux":
                 path=OUT/(prefix+".tar.gz")
                 with tarfile.open(path,"w:gz") as t:

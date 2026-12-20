@@ -1,0 +1,120 @@
+#![dialect(Rust)]
+// Portable Rattle policy. All I/O is supplied by the host. A tick does not
+// block on a running client, execute remote code, or initiate a download.
+pub struct State {
+    pub done: u64,
+    pub waiting: u64,
+    pub failed: u64,
+    pub retry_at: u64,
+    pub check_at: u64,
+    pub notified: u32,
+}
+
+pub enum Attempt {
+    Installed,
+    Busy,
+    Incompatible,
+    Retry,
+}
+
+pub enum Event {
+    Installed,
+    CloseClient,
+    Incompatible,
+    Failed,
+    Release(u32),
+}
+
+pub trait Host {
+    fn fingerprint(&self) -> u64;
+    fn has_patch(&self) -> bool;
+    fn install(&mut self) -> Attempt;
+    fn latest(&mut self) -> Option<u32>;
+    fn notify(&mut self, message: Event);
+}
+
+pub fn initial() -> State {
+    State { done: 0, waiting: 0, failed: 0, retry_at: 0, check_at: 0, notified: 0 }
+}
+
+// Only numeric revision tags from the canonical release page are accepted.
+// Never pass a redirect location to a shell or open it in a browser.
+pub fn revision(location: &str) -> Option<u32> {
+    let path = "https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/";
+    if !location.starts_with(path) { return None; }
+    let tag = &location[path.len()..];
+    let mut digits = false;
+    let mut n = 0u32;
+    let mut previous = 0u8;
+    for c in tag.bytes() {
+        if !digits {
+            if c == b'r' && (previous == 0 || previous == b'-') {
+                digits = true;
+            } else if !(c == b'v' || c == b'.' || c == b'-' || (c >= b'0' && c <= b'9')) {
+                return None;
+            }
+        } else {
+            if c < b'0' || c > b'9' || n > 999999 { return None; }
+            n = n * 10 + (c - b'0') as u32;
+        }
+        previous = c;
+    }
+    if n > 0 { Some(n) } else { None }
+}
+
+pub fn due(now: u64, next: u64, interval: u64) -> bool {
+    // Also recover from a large backwards adjustment of the system clock.
+    now >= next || next - now > interval
+}
+
+pub fn tick<H: Host>(host: &mut H, state: &mut State, now: u64, local: u32) {
+    let stamp = host.fingerprint();
+    if stamp != 0 && stamp != state.done &&
+        (stamp != state.failed || due(now, state.retry_at, 3600)) {
+        if host.has_patch() {
+            state.done = stamp;
+            state.waiting = 0;
+            state.failed = 0;
+        } else {
+            match host.install() {
+                Attempt::Busy => {
+                    if stamp != state.waiting {
+                        state.waiting = stamp;
+                        host.notify(Event::CloseClient);
+                    }
+                }
+                Attempt::Installed => {
+                    state.done = host.fingerprint();
+                    state.waiting = 0;
+                    state.failed = 0;
+                    host.notify(Event::Installed);
+                }
+                Attempt::Incompatible => {
+                    // A different app build or enabling a new patch resets this.
+                    state.done = stamp;
+                    state.waiting = 0;
+                    host.notify(Event::Incompatible);
+                }
+                Attempt::Retry => {
+                    if stamp != state.failed {
+                        host.notify(Event::Failed);
+                    }
+                    state.failed = stamp;
+                    state.retry_at = now + 3600;
+                }
+            }
+        }
+    }
+    if due(now, state.check_at, 86400) {
+        match host.latest() {
+            Some(remote) => {
+                state.check_at = now + 86400;
+                if remote > local && remote > state.notified {
+                    state.notified = remote;
+                    host.notify(Event::Release(remote));
+                }
+            }
+            None => state.check_at = now + 3600,
+        }
+    }
+}

@@ -10,6 +10,7 @@ import attachments
 import build
 import media
 import models
+import renderer42
 
 
 def make():
@@ -24,6 +25,9 @@ def make():
                  for name in ("preview.cjs", "dimensions.cjs")},
         uiDependencies=build.UI_DEPENDENCIES,
         uiRules=edits,
+        alternate=dict(marker=renderer42.MARK, uiDependencies=renderer42.DEPENDENCIES,
+                       uiRules=[dict(before=a, after=b, label=label, count=n)
+                                for a, b, label, n in renderer42.rules()]),
         prefix=build.compile_registry([]) + "\n",
         suffix=media.runtime_suffix(),
     )

@@ -195,8 +195,16 @@ def smoke(desktop, menu_image=None):
                 };"""
                 anchor = "function tId({conversationId:"
                 shipped_js = (bundle/"main.js").read_bytes().decode("utf-8")
+                if "function RJe({conversationId:" in shipped_js:
+                    anchor = "function RJe({conversationId:"
+                    for key, value in [("Rgb(Cg(", "Nkb(ng("), ("$n.createRoot", "vn.createRoot"),
+                                       ("F.createElement", "H.createElement"), ("VFd,", "pWd,"),
+                                       ("stepsSlice:Sd", "stepsSlice:Qd"), ("pHb(", "XNb("),
+                                       ("zc(L.", "Ec(O."), ("nm.Provider", "Bl.Provider"),
+                                       ("$H.Provider", "UI.Provider"), ("Nz.Provider", "Iz.Provider")]:
+                        probe = probe.replace(key, value)
                 assert shipped_js.count(anchor) == 1
-                page.route("**/main.js", lambda route: route.fulfill(content_type="text/javascript", body=shipped_js.replace(anchor,probe+anchor)))
+                page.route("**/main.js*", lambda route: route.fulfill(content_type="text/javascript", body=shipped_js.replace(anchor,probe+anchor)))
                 page.reload()
                 page.wait_for_function("() => typeof window.agyQaPane === 'function'")
                 page.evaluate("([uri,size])=>agyQaPane(uri,size)",[png.as_uri(),png.stat().st_size])
