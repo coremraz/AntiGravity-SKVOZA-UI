@@ -108,8 +108,13 @@ func TestInterruptedSwap(t *testing.T) {
 }
 func TestCompiledRules(t *testing.T) {
 	p, err := payload()
-	if err != nil || len(p.ShellRules) != 4 || len(p.Modules) != 2 || len(p.UIRules) == 0 || len(p.UIDependencies) == 0 {
+	if err != nil || len(p.ShellRules) != 4 || len(p.Modules) != 2 || len(p.Renderers) < 3 {
 		t.Fatal("missing renderer or shell rules", err)
+	}
+	for _, profile := range p.Renderers {
+		if len(profile.Rules) == 0 || len(profile.Dependencies) == 0 || profile.Marker == "" {
+			t.Fatal("incomplete renderer profile")
+		}
 	}
 }
 

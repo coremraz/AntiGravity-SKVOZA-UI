@@ -12,12 +12,12 @@ import shutil
 import struct
 import tempfile
 import zipfile
+import attachments
+import media
+import models
+import renderer41
 import renderer42
-
-from attachments import transform as patch_attachments
 from contributions import compile_registry
-from media import runtime_suffix as media_suffix, transform as patch_media
-from models import transform as patch_models
 
 HERE = Path(__file__).resolve().parent
 BLOCK = 4 * 1024 * 1024
@@ -170,20 +170,39 @@ def embedded_bundle(file):
     raise ValueError("The matching embedded UI bundle was not found")
 
 
+def original_rules():
+    for component in (attachments, models, media):
+        yield from component.rules()
+
+
+# The Python builder and packaged installer must select the same layout.
+# Unknown bundles must not silently fall back to the oldest set of symbols.
+RENDERERS = (
+    (models.CARD, UI_DEPENDENCIES, original_rules),
+    (renderer41.MARK, renderer41.DEPENDENCIES, renderer41.rules),
+    (renderer42.MARK, renderer42.DEPENDENCIES, renderer42.rules),
+)
+
+
+def patch_renderer(source):
+    if media.MARKER in source or "function agyRememberReference(" in source:
+        raise ValueError("main.js already contains SKVOZA UI changes")
+    matches = [(deps, edits) for marker, deps, edits in RENDERERS if marker in source]
+    if len(matches) != 1:
+        raise ValueError("main.js: unknown or ambiguous renderer layout")
+    deps, edits = matches[0]
+    for label, bindings in deps.items():
+        check_dependencies(source, bindings, label)
+    return renderer42.transform(source, edits()) + media.runtime_suffix()
+
+
 def patch_web(source, registry, output):
     # The desktop server's directory handler preserves nested icon and language assets.
     with zipfile.ZipFile(source) as original:
         original.extractall(output)
     main = output/"main.js"
     original_js = main.read_bytes().decode("utf-8")
-    updated = renderer42.MARK in original_js
-    deps = renderer42.DEPENDENCIES if updated else UI_DEPENDENCIES
-    for label, bindings in deps.items():
-        check_dependencies(original_js, bindings, label)
-    if updated:
-        text = renderer42.transform(original_js) + media_suffix()
-    else:
-        text = patch_media(patch_models(patch_attachments(original_js)))
+    text = patch_renderer(original_js)
     main.write_bytes((registry + "\n" + text).encode("utf-8"))
 
 
@@ -210,7 +229,7 @@ def build(install, target, manifests):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install", type=Path, default=Path(os.environ.get("LOCALAPPDATA", "."))/"Programs/antigravity")
-    parser.add_argument("--output", type=Path, default=HERE/"Desktop-r10")
+    parser.add_argument("--output", type=Path, default=HERE/"Desktop-r11")
     parser.add_argument("--plugin", action="append", default=[], type=Path, help="Local UI contribution manifest")
     args = parser.parse_args()
     try:

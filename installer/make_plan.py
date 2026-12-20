@@ -6,28 +6,23 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-import attachments
 import build
 import media
-import models
-import renderer42
 
 
 def make():
-    edits = []
-    for component in (attachments, models, media):
-        for before, after, label, count in component.rules():
-            edits.append(dict(before=before, after=after, label=label, count=count))
+    renderers = []
+    for marker, deps, rules in build.RENDERERS:
+        edits = [dict(before=a, after=b, label=label, count=n) for a, b, label, n in rules()]
+        if not any(r["before"] == marker and r["count"] == 1 for r in edits):
+            raise ValueError(f"Renderer marker must be a unique edit: {marker}")
+        renderers.append(dict(marker=marker, dependencies=deps, rules=edits))
     plan = dict(
         shellRules=build.shell_rules(in_place=True),
         shellDependencies=build.SHELL_DEPENDENCIES,
         modules={name: (ROOT / name).read_text(encoding="utf-8")
                  for name in ("preview.cjs", "dimensions.cjs")},
-        uiDependencies=build.UI_DEPENDENCIES,
-        uiRules=edits,
-        alternate=dict(marker=renderer42.MARK, uiDependencies=renderer42.DEPENDENCIES,
-                       uiRules=[dict(before=a, after=b, label=label, count=n)
-                                for a, b, label, n in renderer42.rules()]),
+        renderers=renderers,
         prefix=build.compile_registry([]) + "\n",
         suffix=media.runtime_suffix(),
     )

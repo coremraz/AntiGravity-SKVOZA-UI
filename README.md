@@ -22,21 +22,21 @@
 
 | Система | Архив для x64 и ARM64 | Пошаговая инструкция |
 |---|---|---|
-| Windows | [Скачать ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r10/AntiGravity-SKVOZA-UI-r10-Windows.zip) | [Windows на русском](docs/windows.ru.md) |
-| macOS | [Скачать ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r10/AntiGravity-SKVOZA-UI-r10-macOS.zip) | [macOS на русском](docs/macos.ru.md) |
-| Linux | [Скачать TAR.GZ](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r10/AntiGravity-SKVOZA-UI-r10-Linux.tar.gz) | [Linux на русском](docs/linux.ru.md) |
+| Windows | [Скачать ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r11/AntiGravity-SKVOZA-UI-r11-Windows.zip) | [Windows на русском](docs/windows.ru.md) |
+| macOS | [Скачать ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r11/AntiGravity-SKVOZA-UI-r11-macOS.zip) | [macOS на русском](docs/macos.ru.md) |
+| Linux | [Скачать TAR.GZ](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r11/AntiGravity-SKVOZA-UI-r11-Linux.tar.gz) | [Linux на русском](docs/linux.ru.md) |
 
 В архиве есть установщик, деинсталлятор и инструкции на двух языках. Патч предназначен для приложения **Antigravity Desktop**. Отдельная Antigravity IDE не поддерживается.
 
-**Автопатчер для Windows.** Распакуйте ZIP и откройте `AutoPatch.exe`. Нажмите **Пропатчить сейчас** для разовой установки. Для автоматической установки после обновлений включите **Автопатчер**. По умолчанию программа проверяет Antigravity каждую минуту, а GitHub каждые 15 минут. Если обновление обнаружено во время работы, патчер дождётся выхода из приложения. Для перехода с r8 или r9 нажмите **Обновить автопатчер до r10** в новом окне. [Инструкция для Windows](docs/windows.ru.md#autopatch).
+**Автопатчер для Windows.** Распакуйте ZIP и откройте `AutoPatch.exe`. Нажмите **Пропатчить сейчас** для разовой установки. Для автоматической установки после обновлений включите **Автопатчер**. По умолчанию программа проверяет Antigravity каждую минуту, а GitHub каждые 15 минут. Если обновление обнаружено во время работы, патчер дождётся выхода из приложения. Для перехода с r8, r9 или r10 нажмите **Обновить автопатчер до r11** в новом окне. [Инструкция для Windows](docs/windows.ru.md#autopatch).
 
 ![Окно AutoPatch для Windows](docs/autopatch.png)
 
 **Ручная установка после обновления Antigravity.** Полностью закройте приложение и снова запустите тот же `Install`. Начиная с r7 установщик проверяет участки кода, от которых зависит патч. Если они совместимы, смена номера версии или переупаковка приложения не мешают установке. Если нужный код изменился, установщик остановится до замены приложения и укажет причину. Для проверки без установки запустите `Check`.
 
-Установщик хранит отдельную резервную копию для каждой версии. `Uninstall` возвращает оригинал текущей версии. Выпуск поддерживает интерфейсы 2.40.0 и 2.42.0. Если патч уже работает, переустанавливать его не нужно. Для 2.39.0 используйте [r5](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.39.0-r5).
+Установщик хранит отдельную резервную копию для каждой версии. `Uninstall` возвращает оригинал текущей версии. Выпуск поддерживает интерфейсы 2.40.0, 2.41.3 и 2.42.0. Если патч уже работает, переустанавливать его не нужно. Для 2.39.0 используйте [r5](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.39.0-r5).
 
-**Для macOS** потребуется действующий сертификат Apple Development или Developer ID Application с приватным ключом в Связке ключей. В r10 установка и откат проверены на Windows x64. Пакеты для Linux, macOS и Windows ARM64 собраны, но для этого выпуска запуск на этих платформах не проверялся.
+**Для macOS** потребуется действующий сертификат Apple Development или Developer ID Application с приватным ключом в Связке ключей. В r11 установка и откат проверены на Windows x64. Пакеты для Linux, macOS и Windows ARM64 собраны, но для этого выпуска запуск на этих платформах не проверялся.
 
 ## Что попробовать
 
@@ -45,4 +45,4 @@
 - Откройте изображение в основном чате — оно появится в правой панели. Во вкладке субагента наведение показывает миниатюру, клик открывает QuickLook, а Esc возвращает к прежнему месту. Колесо меняет масштаб, левая кнопка перемещает изображение.
 - Посмотрите на бейдж в карточке и на вкладке субагента. Он показывает модель по данным состоявшейся генерации. `≠` отмечает отличие семейства от родителя, `↻` — смену модели в доступных шагах. Пока имя неизвестно, видно «Модель не указана».
 
-Для изменения патча и сборки установщиков есть [руководство по сборке](docs/build.md). Контрольные суммы опубликованы вместе с [выпуском r10](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/r10).
+Для изменения патча и сборки установщиков есть [руководство по сборке](docs/build.md). Контрольные суммы опубликованы вместе с [выпуском r11](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/r11).

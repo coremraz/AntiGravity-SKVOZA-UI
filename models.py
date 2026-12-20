@@ -8,11 +8,12 @@ class ModelPatchError(RuntimeError):
 
 
 MARKER = "/* agy-local-ui:model-badges:v2 */"
+CARD = "function tId({conversationId:a,title:b,subtitle:c,loading:d,canceled:f})"
 
 
 def rules():
     runtime = Path(__file__).with_name("model_runtime.js").read_text(encoding="utf-8")
-    yield "function tId({conversationId:a,title:b,subtitle:c,loading:d,canceled:f})", MARKER + "\n" + runtime + "\nfunction tId({conversationId:a,title:b,subtitle:c,loading:d,canceled:f})", "model badge runtime insertion", 1
+    yield CARD, MARKER + "\n" + runtime + "\n" + CARD, "model badge runtime insertion", 1
     yield 'F.createElement("span",{"data-testid":"coordinator-card-title",title:z,className:"text-base truncate flex-1 min-w-0"},z)),t&&', 'F.createElement("span",{"data-testid":"coordinator-card-title",title:z,className:"text-base truncate flex-1 min-w-0"},z),F.createElement(agyActualModelBadge,{conversationId:a})),t&&', "coordinator subagent card", 1
     yield 'F.createElement("span",{className:C},z),l&&F.createElement(gtd,{neon:v,running:d})', 'F.createElement("span",{className:C},z),F.createElement(agyActualModelBadge,{conversationId:a,compact:!0}),l&&F.createElement(gtd,{neon:v,running:d})', "regular invoke-subagent reference", 1
     yield 'gde=({panelScope:a,tabId:b})=>{a=bde(a,b);b=a?.title;a=g8b(a?.childCascadeId)?.toolSummary||b||"Subagent";return F.createElement("span",{"data-testid":"subagent-tab-header-title",title:a,className:"min-w-0 truncate font-medium"},a)};', 'gde=({panelScope:a,tabId:b})=>{var c=bde(a,b);b=c?.title;a=g8b(c?.childCascadeId)?.toolSummary||b||"Subagent";return F.createElement("span",{"data-testid":"subagent-tab-header-title",title:a,className:"min-w-0 truncate font-medium flex items-center gap-1"},F.createElement("span",{className:"truncate"},a),F.createElement(agyActualModelBadge,{conversationId:c?.childCascadeId,compact:!0}))};', "subagent tab header", 1

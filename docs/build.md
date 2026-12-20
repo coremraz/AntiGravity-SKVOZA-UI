@@ -8,7 +8,7 @@ The release builder needs a Windows x64 environment with Visual Studio C++ Build
 
 **Change the patch itself.** Run `python installer/make_plan.py` from the repository root after changing the patch. This rebuilds `installer/plan.json.gz` from the source rules and JavaScript modules. The installer locates the embedded ZIP inside the installed language server, checks the required bindings and edit locations, and preserves unrelated changes. No platform binaries are needed to compile the plan.
 
-**Build a separate Windows copy.** With stock Antigravity installed, `python build.py` creates `Desktop-r10/`. This copy runs against the ordinary user profile. Quit any other Antigravity instance first. For a build with local UI contributions, pass `--output Desktop-with-plugin --plugin example.plugin.json`. The output directory must be new.
+**Build a separate Windows copy.** With stock Antigravity installed, `python build.py` creates `Desktop-r11/`. This copy runs against the ordinary user profile. Quit any other Antigravity instance first. For a build with local UI contributions, pass `--output Desktop-with-plugin --plugin example.plugin.json`. The output directory must be new.
 
 ## Русский
 
@@ -18,7 +18,7 @@ The release builder needs a Windows x64 environment with Visual Studio C++ Build
 
 **Изменение патча.** После правок выполните `python installer/make_plan.py` из корня репозитория. Команда соберёт `installer/plan.json.gz` из правил замены и модулей JavaScript. Установщик сам находит встроенный ZIP в языковом сервере, проверяет нужные функции и места правок, сохраняя посторонние изменения. Для сборки правил не нужно скачивать клиент под каждую платформу.
 
-**Отдельная копия Windows.** При установленном штатном Antigravity команда `python build.py` создаёт папку `Desktop-r10/`. Копия использует обычный профиль. Перед её запуском завершите остальные экземпляры Antigravity. Для сборки со своим манифестом добавьте `--output Desktop-with-plugin --plugin example.plugin.json`. Выходная папка должна быть новой.
+**Отдельная копия Windows.** При установленном штатном Antigravity команда `python build.py` создаёт папку `Desktop-r11/`. Копия использует обычный профиль. Перед её запуском завершите остальные экземпляры Antigravity. Для сборки со своим манифестом добавьте `--output Desktop-with-plugin --plugin example.plugin.json`. Выходная папка должна быть новой.
 
 ## Tests / Проверки
 
@@ -32,9 +32,9 @@ cd installer
 go test ./...
 ```
 
-The Python browser tests require Playwright and a Chromium browser. On Windows, `python tests/desktop_smoke.py Desktop-r10` also uses psutil and FFmpeg to test a built copy in a temporary profile.
+The Python browser tests require Playwright and a Chromium browser. On Windows, `python tests/desktop_smoke.py Desktop-r11` also uses psutil and FFmpeg to test a built copy in a temporary profile.
 
-Для браузерных тестов Python нужны Playwright и браузер на Chromium. На Windows команда `python tests/desktop_smoke.py Desktop-r10` дополнительно использует psutil и FFmpeg для проверки отдельной сборки во временном профиле.
+Для браузерных тестов Python нужны Playwright и браузер на Chromium. На Windows команда `python tests/desktop_smoke.py Desktop-r11` дополнительно использует psutil и FFmpeg для проверки отдельной сборки во временном профиле.
 
 ## UI contributions / Расширения интерфейса
 

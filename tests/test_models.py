@@ -58,10 +58,11 @@ class ModelPatchTests(unittest.TestCase):
         self.assertIn("model runtime passed", result.stdout)
 
     def test_installed_bundle_has_all_three_model_surfaces(self):
-        import renderer42
+        import renderer41, renderer42
         bundle=self._installed_bundle()
-        if renderer42.MARK in bundle:
-            patched=renderer42.transform(bundle,renderer42.model_rules())
+        if renderer41.MARK in bundle or renderer42.MARK in bundle:
+            layout = renderer41 if renderer41.MARK in bundle else renderer42
+            patched=renderer42.transform(bundle, layout.model_rules())
             self.assertIn("conversationId:a.content.subagentView.childCascadeId,compact:!0",patched)
             self.assertIn("H.createElement(agyActualModelBadge,{conversationId:a}))",patched)
             self.assertIn("H.createElement(agyActualModelBadge,{conversationId:a,compact:!0})",patched)

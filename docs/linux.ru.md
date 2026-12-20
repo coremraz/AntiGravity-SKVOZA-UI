@@ -5,11 +5,11 @@
 ## Установка
 
 1. Найдите папку официального **Antigravity Desktop**. Внутри должны быть исполняемый файл `antigravity` и `resources/app.asar`. Архив патча подходит для x86_64 и aarch64. Нужны права записи в родительский каталог приложения и место ещё для одной копии.
-2. Скачайте `AntiGravity-SKVOZA-UI-r10-Linux.tar.gz`. Откройте терминал в папке загрузки и распакуйте архив отдельно от самого приложения. [Скачать архив](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r10/AntiGravity-SKVOZA-UI-r10-Linux.tar.gz)
+2. Скачайте `AntiGravity-SKVOZA-UI-r11-Linux.tar.gz`. Откройте терминал в папке загрузки и распакуйте архив отдельно от самого приложения. [Скачать архив](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r11/AntiGravity-SKVOZA-UI-r11-Linux.tar.gz)
 
    ```sh
-   tar -xzf AntiGravity-SKVOZA-UI-r10-Linux.tar.gz
-   cd AntiGravity-SKVOZA-UI-r10-Linux
+   tar -xzf AntiGravity-SKVOZA-UI-r11-Linux.tar.gz
+   cd AntiGravity-SKVOZA-UI-r11-Linux
    ```
 
 3. Сохраните работу и полностью завершите Antigravity, включая процесс в системном трее. Выполните `./Install.sh`. Если вы распаковали клиент в собственную папку, сразу укажите её. Замените путь в примере на свой.
@@ -22,7 +22,7 @@
 
 ## Проверка без установки
 
-**После обновления Antigravity** полностью закройте приложение и снова запустите `Install.sh`. Установщик проверяет нужные участки кода и хранит отдельную резервную копию для каждой версии. Номер версии сам по себе не мешает установке. Выпуск поддерживает интерфейсы 2.40.0 и 2.42.0. Для 2.39.0 используйте [r5](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.39.0-r5).
+**После обновления Antigravity** полностью закройте приложение и снова запустите `Install.sh`. Установщик проверяет нужные участки кода и хранит отдельную резервную копию для каждой версии. Номер версии сам по себе не мешает установке. Выпуск поддерживает интерфейсы 2.40.0, 2.41.3 и 2.42.0. Для 2.39.0 используйте [r5](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.39.0-r5).
 
 Для проверки без установки запустите `Check.sh`. Сообщение `Compatible Antigravity Desktop` с номером версии означает, что проверка пройдена. Если в `main.js` или `dist/` не найден нужный код, установщик остановится до замены приложения. Для этой сборки может потребоваться новая версия патча.
 

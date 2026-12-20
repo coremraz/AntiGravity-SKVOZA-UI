@@ -104,7 +104,7 @@ func TestRelocatedRenderer(t *testing.T) {
 		t.Fatal(err)
 	}
 	bundle := buf.Bytes()
-	p := &release{UIRules: []rendererRule{{Before: "test", After: "patched", Label: "test", Count: 1}}}
+	p := &release{Renderers: []rendererProfile{{Marker: "test", Rules: []rendererRule{{Before: "test", After: "patched", Label: "test", Count: 1}}}}}
 	path := filepath.Join(t.TempDir(), "server")
 	if err = os.WriteFile(path, append(make([]byte, (1<<20)-len(bundle)+20), bundle...), 0600); err != nil {
 		t.Fatal(err)
@@ -118,7 +118,7 @@ func TestRelocatedRenderer(t *testing.T) {
 	if err != nil || len(z.File) != 2 || string(js) != "patched" {
 		t.Fatal("relocated bundle missed", err)
 	}
-	p.UIRules[0].Before = "missing"
+	p.Renderers[0].Rules[0].Before = "missing"
 	if _, _, err := prepareInterface(f, p); err == nil {
 		t.Fatal("unrelated bundle accepted")
 	}
@@ -182,9 +182,12 @@ func TestIncompatibleInstallStopsBeforeBackup(t *testing.T) {
 
 func TestIndependentRendererChanges(t *testing.T) {
 	p := &release{
-		UIRules:        []rendererRule{{"chip", "tagged", "file chip", 2}, {"code", "patched", "viewer", 1}},
-		UIDependencies: map[string][]string{"viewer": {"binding"}},
-		Prefix:         "[", Suffix: "]",
+		Renderers: []rendererProfile{{
+			Marker:       "chip",
+			Rules:        []rendererRule{{"chip", "tagged", "file chip", 2}, {"code", "patched", "viewer", 1}},
+			Dependencies: map[string][]string{"viewer": {"binding"}},
+		}},
+		Prefix: "[", Suffix: "]",
 	}
 	source := "binding chip unrelated code // release 82\nchip"
 	got, err := patchRenderer(source, p)
@@ -195,6 +198,56 @@ func TestIndependentRendererChanges(t *testing.T) {
 		if _, err := patchRenderer(changed, p); err == nil {
 			t.Fatal("incompatible edit accepted", changed)
 		}
+	}
+}
+
+func rendererFixture(profile rendererProfile) string {
+	var src strings.Builder
+	for _, deps := range profile.Dependencies {
+		src.WriteString(strings.Join(deps, "\n") + "\n")
+	}
+	for _, rule := range profile.Rules {
+		src.WriteString(strings.Repeat(rule.Before+"\n", rule.Count))
+	}
+	return src.String()
+}
+
+func TestRendererSelection(t *testing.T) {
+	p, err := payload()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := patchRenderer("unknown bundle", p); err == nil {
+		t.Fatal("unknown renderer accepted")
+	}
+	var checked2413 bool
+	for i, profile := range p.Renderers {
+		src := rendererFixture(profile)
+		got, err := patchRenderer(src, p)
+		if err != nil {
+			t.Fatalf("profile %q: %v", profile.Marker, err)
+		}
+		if strings.Contains(profile.Marker, "function MQd(") {
+			// Issue #1: 2.41.3 must use its own file API and hybrid viewer.
+			checked2413 = true
+			for _, snippet := range []string{"const local = Cx(file)", "MH(conversationId)", "agyDefaultPan", "agyMediaKind", "^[A-Za-z]"} {
+				if !bytes.Contains(got, []byte(snippet)) {
+					t.Fatalf("2.41.3 missing %q", snippet)
+				}
+			}
+		}
+		other := p.Renderers[(i+1)%len(p.Renderers)]
+		for _, bad := range []string{
+			src + other.Marker, src + profile.Marker, string(got),
+			strings.ReplaceAll(src, profile.Dependencies["file references"][0], "changed"),
+		} {
+			if _, err := patchRenderer(bad, p); err == nil {
+				t.Fatalf("invalid renderer accepted for %q", profile.Marker)
+			}
+		}
+	}
+	if !checked2413 {
+		t.Fatal("missing renderer for issue #1")
 	}
 }
 
@@ -216,16 +269,9 @@ func TestCheckFollowsInstalledVersion(t *testing.T) {
 		}
 	}
 	write(program(root), []byte("desktop"))
-	var src strings.Builder
-	for _, deps := range p.UIDependencies {
-		src.WriteString(strings.Join(deps, "\n") + "\n")
-	}
-	for _, rule := range p.UIRules {
-		src.WriteString(strings.Repeat(rule.Before+"\n", rule.Count))
-	}
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
-	for name, data := range map[string]string{"index.html": "test", "main.js": src.String(), "asset.txt": "extra"} {
+	for name, data := range map[string]string{"index.html": "test", "main.js": rendererFixture(p.Renderers[0]), "asset.txt": "extra"} {
 		file, err := w.Create(name)
 		if err != nil {
 			t.Fatal(err)

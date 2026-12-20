@@ -7,11 +7,9 @@ from test_attachments import _ui_source
 
 class MediaPatchTest(unittest.TestCase):
     def test_exact_components_and_idempotence(self):
-        import renderer42
-        from media import runtime_suffix
+        import build
         src=_ui_source(self)
-        patched=(renderer42.transform(src,renderer42.media_rules())+runtime_suffix()
-                 if renderer42.MARK in src else transform(src))
+        patched=build.patch_renderer(src)
         self.assertIn(MARKER,patched)
         self.assertEqual(transform(patched),patched)
         self.assertIn('"data-workspace-root":agySubWorkspace',patched)

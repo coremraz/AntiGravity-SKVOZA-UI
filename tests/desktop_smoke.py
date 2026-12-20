@@ -195,7 +195,15 @@ def smoke(desktop, menu_image=None):
                 };"""
                 anchor = "function tId({conversationId:"
                 shipped_js = (bundle/"main.js").read_bytes().decode("utf-8")
-                if "function RJe({conversationId:" in shipped_js:
+                if "function MQd({conversationId:" in shipped_js:
+                    anchor = "function MQd({conversationId:"
+                    for key, value in [("Rgb(Cg(", "Wjb(sg("), ("$n.createRoot", "hn.createRoot"),
+                                       ("F.createElement", "H.createElement"), ("VFd,", "jOd,"),
+                                       ("stepsSlice:Sd", "stepsSlice:Qd"), ("pHb(", "MLb("),
+                                       ("zc(L.", "Ac(O."), ("nm.Provider", "rl.Provider"),
+                                       ("$H.Provider", "KH.Provider"), ("Nz.Provider", "Yy.Provider")]:
+                        probe = probe.replace(key, value)
+                elif "function RJe({conversationId:" in shipped_js:
                     anchor = "function RJe({conversationId:"
                     for key, value in [("Rgb(Cg(", "Nkb(ng("), ("$n.createRoot", "vn.createRoot"),
                                        ("F.createElement", "H.createElement"), ("VFd,", "pWd,"),

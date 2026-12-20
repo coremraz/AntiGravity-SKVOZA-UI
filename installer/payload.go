@@ -23,18 +23,16 @@ type rendererRule struct {
 	Before, After, Label string
 	Count                int
 }
-type alternateRenderer struct {
-	Marker         string
-	UIDependencies map[string][]string
-	UIRules        []rendererRule
+type rendererProfile struct {
+	Marker       string
+	Dependencies map[string][]string
+	Rules        []rendererRule
 }
 type release struct {
-	Alternate         *alternateRenderer
+	Renderers         []rendererProfile
 	ShellRules        map[string][]replacement
 	ShellDependencies map[string][]string
 	Modules           map[string]string
-	UIDependencies    map[string][]string
-	UIRules           []rendererRule
 	Prefix, Suffix    string
 }
 
@@ -141,12 +139,28 @@ func patchRenderer(src string, p *release) ([]byte, error) {
 	if strings.Contains(src, "/* ANTIGRAVITY_FILE_QUICKLOOK_V1 */") || strings.Contains(src, "function agyRememberReference(") {
 		return nil, fmt.Errorf("main.js already contains SKVOZA UI changes")
 	}
-	deps, rules := p.UIDependencies, p.UIRules
-	if next := p.Alternate; next != nil && strings.Contains(src, next.Marker) {
-		deps, rules = next.UIDependencies, next.UIRules
+	var selected *rendererProfile
+	for i := range p.Renderers {
+		profile := &p.Renderers[i]
+		if profile.Marker == "" || !strings.Contains(src, profile.Marker) {
+			continue
+		}
+		if selected != nil {
+			return nil, fmt.Errorf("main.js: ambiguous renderer layout")
+		}
+		selected = profile
 	}
-	for label, keys := range deps {
-		if err := checkBindings(src, "main.js: "+label, keys); err != nil {
+	if selected == nil || len(selected.Rules) == 0 {
+		return nil, fmt.Errorf("main.js: unknown renderer layout. Check for a newer SKVOZA UI release")
+	}
+	rules := selected.Rules
+	labels := make([]string, 0, len(selected.Dependencies))
+	for label := range selected.Dependencies {
+		labels = append(labels, label)
+	}
+	sort.Strings(labels)
+	for _, label := range labels {
+		if err := checkBindings(src, "main.js: "+label, selected.Dependencies[label]); err != nil {
 			return nil, err
 		}
 	}
