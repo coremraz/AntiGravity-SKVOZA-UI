@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 )
 
 type receipt struct{ Root, Original, Installed string }
@@ -53,7 +54,14 @@ func slot(dir, name string) string {
 	return filepath.Join(dir, name)
 }
 func tree(root string) (string, error) {
-	h := sha256.New()
+	// Compute independent file hashes concurrently. Preserve WalkDir order
+	// when assembling the receipt, including for backups made by older releases.
+	type entry struct {
+		path, rel, value string
+		mode             fs.FileMode
+		err              error
+	}
+	var entries []entry
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, e error) error {
 		if e != nil {
 			return e
@@ -69,24 +77,49 @@ func tree(root string) (string, error) {
 		if e != nil {
 			return e
 		}
-		mode := i.Mode()
-		value := ""
+		item := entry{path: p, rel: rel, mode: i.Mode()}
 		switch {
-		case mode.IsRegular():
-			value, e = fileHash(p)
-		case mode&os.ModeSymlink != 0:
-			value, e = os.Readlink(p)
-		case mode.IsDir():
+		case item.mode.IsRegular(), item.mode.IsDir():
+		case item.mode&os.ModeSymlink != 0:
+			item.value, e = os.Readlink(p)
 		default:
 			return fmt.Errorf("unsupported special file %q", rel)
 		}
 		if e != nil {
 			return e
 		}
-		fmt.Fprintf(h, "%d:%s:%o:%d:%s\n", len(rel), rel, mode, len(value), value)
+		entries = append(entries, item)
 		return nil
 	})
-	return fmt.Sprintf("%x", h.Sum(nil)), err
+	if err != nil {
+		return "", err
+	}
+	jobs := make(chan *entry)
+	var workers sync.WaitGroup
+	for range min(3, runtime.GOMAXPROCS(0)) {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for item := range jobs {
+				item.value, item.err = fileHash(item.path)
+			}
+		}()
+	}
+	for i := range entries {
+		if entries[i].mode.IsRegular() {
+			jobs <- &entries[i]
+		}
+	}
+	close(jobs)
+	workers.Wait()
+	h := sha256.New()
+	for _, item := range entries {
+		if item.err != nil {
+			return "", item.err
+		}
+		fmt.Fprintf(h, "%d:%s:%o:%d:%s\n", len(item.rel), item.rel, item.mode, len(item.value), item.value)
+	}
+	return fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 func matches(root, want string) error {
 	got, e := tree(root)
@@ -247,6 +280,9 @@ func activate(root, state string, r receipt) error {
 			return fmt.Errorf("ambiguous installation state")
 		}
 		if e := matches(root, r.Original); e != nil {
+			return e
+		}
+		if e := ensureClosed(root); e != nil {
 			return e
 		}
 		if e := os.Rename(root, original); e != nil {

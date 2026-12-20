@@ -13,7 +13,9 @@
     </Principal>
   </Principals>
   <Settings>
-    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <!-- A pending user dialog must not block later triggers. The host
+         serializes all changes to patch state with an exclusive file lock. -->
+    <MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
     <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
     <WakeToRun>false</WakeToRun>

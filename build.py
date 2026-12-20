@@ -210,7 +210,7 @@ def build(install, target, manifests):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install", type=Path, default=Path(os.environ.get("LOCALAPPDATA", "."))/"Programs/antigravity")
-    parser.add_argument("--output", type=Path, default=HERE/"Desktop-r9")
+    parser.add_argument("--output", type=Path, default=HERE/"Desktop-r10")
     parser.add_argument("--plugin", action="append", default=[], type=Path, help="Local UI contribution manifest")
     args = parser.parse_args()
     try:

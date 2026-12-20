@@ -256,7 +256,7 @@ pub unsafe fn background(dc: HDC, v: &View) {
             if v.warning { AMBER } else { SOFT },
             false,
         );
-        for y in [155, 311] {
+        for y in [155, 363] {
             p.fill(24, y, 360, 1, 0, LINE);
         }
         p.text(
@@ -293,13 +293,13 @@ pub unsafe fn item(d: &DRAWITEMSTRUCT, v: &View) {
     let width = ((r.right - r.left) * 96 + v.dpi as i32 / 2) / v.dpi as i32;
     let height = ((r.bottom - r.top) * 96 + v.dpi as i32 / 2) / v.dpi as i32;
     if d.CtlType == ODT_MENU {
-        let key = d.itemID as i32 / 100;
-        let num = d.itemID % 100;
+        let key = d.itemID as i32 / 2048;
+        let num = d.itemID % 2048;
         let checked = num
             == if key == APP {
                 v.prefs.app_minutes
             } else {
-                v.prefs.github_hours
+                v.prefs.github_minutes
             };
         buffer(
             d.hDC,
@@ -311,7 +311,7 @@ pub unsafe fn item(d: &DRAWITEMSTRUCT, v: &View) {
                     p.stroke(8, 10, 1.7, BLUE, &[(1, 6), (5, 10), (12, 2)]);
                 }
                 p.text(
-                    &duration(key, num),
+                    &duration(num),
                     31,
                     0,
                     84,
@@ -365,7 +365,10 @@ pub unsafe fn item(d: &DRAWITEMSTRUCT, v: &View) {
                     true,
                 );
                 let x = (360 - w) / 2 - 12;
-                if !v.working && v.installed {
+                if !v.working && v.queued {
+                    p.stroke(x, 14, 1.7, fg, &[(2, 2), (14, 14)]);
+                    p.stroke(x, 14, 1.7, fg, &[(14, 2), (2, 14)]);
+                } else if !v.working && v.installed {
                     p.stroke(x, 14, 1.7, fg, &[(5, 1), (1, 5), (5, 9)]);
                     p.stroke(
                         x,
@@ -393,9 +396,7 @@ pub unsafe fn item(d: &DRAWITEMSTRUCT, v: &View) {
                     INK,
                     false,
                 );
-                let state = if v.legacy {
-                    tr("Вкл. · r8", "On · r8")
-                } else if enabled {
+                let state = if enabled {
                     tr("Вкл.", "On")
                 } else {
                     tr("Выкл.", "Off")
@@ -437,10 +438,35 @@ pub unsafe fn item(d: &DRAWITEMSTRUCT, v: &View) {
                 let value = if id == APP {
                     v.prefs.app_minutes
                 } else {
-                    v.prefs.github_hours
+                    v.prefs.github_minutes
                 };
-                p.text(&duration(id, value), 0, 0, 89, 37, 14, 500, INK, true);
+                p.text(&duration(value), 0, 0, 89, 37, 14, 500, INK, true);
                 p.stroke(88, 16, 1.65, color, &[(0, 0), (5, 5), (10, 0)]);
+            }
+            CHECK => {
+                p.fill(0, 0, 360, 38, 9, if hot { 0x303743 } else { 0x222936 });
+                let w = p.text(&v.label(id), 20, 0, 340, 38, 14, 500, BLUE, true);
+                let x = (360 - w) / 2 - 15;
+                p.stroke(
+                    x,
+                    11,
+                    1.55,
+                    BLUE,
+                    &[
+                        (14, 6),
+                        (12, 3),
+                        (9, 1),
+                        (6, 1),
+                        (3, 3),
+                        (1, 6),
+                        (1, 10),
+                        (3, 13),
+                        (6, 15),
+                        (10, 15),
+                        (13, 13),
+                    ],
+                );
+                p.stroke(x, 11, 1.55, BLUE, &[(14, 1), (14, 6), (9, 6)]);
             }
             FOLDER => {
                 if hot {

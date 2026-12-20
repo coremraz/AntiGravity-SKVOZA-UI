@@ -5,6 +5,7 @@ mod policy {
 }
 mod paint;
 mod panel;
+mod wait;
 use native::{dialog, language as tr};
 use policy::{Attempt, Event, Host, State};
 use std::fs::{self, OpenOptions};
@@ -102,16 +103,26 @@ fn schedule(home: &Path, enable: bool, minutes: u32) -> io::Result<()> {
 
 fn intervals(home: &Path) -> policy::Intervals {
     let source = fs::read_to_string(home.join("intervals.txt")).unwrap_or_default();
-    let mut values = source
-        .split_whitespace()
-        .map(|s| s.parse::<u32>().unwrap_or(0));
-    policy::validated(values.next().unwrap_or(0), values.next().unwrap_or(0))
+    // Only migrate the old default pair. An explicit r10 selection of the
+    // same periods is stored as "10 1440m" and will always round-trip.
+    if source.trim() == "10 24" {
+        return policy::defaults();
+    }
+    let mut values = source.split_whitespace();
+    let app = values.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let github = values.next().unwrap_or_default();
+    // r9 stored a bare hour count. Use an explicit unit for sub-hour values.
+    let minutes = match github.strip_suffix('m') {
+        Some(n) => n.parse().unwrap_or(0),
+        None => github.parse::<u32>().unwrap_or(0).saturating_mul(60),
+    };
+    policy::validated(app, minutes)
 }
 
 fn save_intervals(home: &Path, value: policy::Intervals) -> io::Result<()> {
     write_file(
         &home.join("intervals.txt"),
-        format!("{} {}\n", value.app_minutes, value.github_hours).as_bytes(),
+        format!("{} {}m\n", value.app_minutes, value.github_minutes).as_bytes(),
     )
 }
 
@@ -155,18 +166,24 @@ fn configure(home: &Path, root: &Path, prefs: policy::Intervals, enabled: bool) 
     fs::create_dir_all(home)?;
     let _guard = guard(home)?;
     let previous = intervals(home);
-    if enabled && previous.app_minutes != prefs.app_minutes {
-        schedule(home, true, prefs.app_minutes)?;
-    }
-    if enabled && previous.github_hours != prefs.github_hours {
+    let reschedule = enabled && policy::cadence(previous) != policy::cadence(prefs);
+    if enabled && previous != prefs {
         let path = home.join("state.txt");
         let mut state = read_state(&path);
-        state.check_at = 0;
+        if previous.github_minutes != prefs.github_minutes {
+            state.check_at = 0;
+        }
+        if previous.app_minutes != prefs.app_minutes {
+            state.app_at = 0;
+        }
         save_state(&path, &state)?;
     }
+    if reschedule {
+        schedule(home, true, policy::cadence(prefs))?;
+    }
     if let Err(e) = save_intervals(home, prefs) {
-        if enabled && previous.app_minutes != prefs.app_minutes {
-            let _ = schedule(home, true, previous.app_minutes);
+        if reschedule {
+            let _ = schedule(home, true, policy::cadence(previous));
         }
         return Err(e);
     }
@@ -189,15 +206,20 @@ fn enable(home: &Path, requested: PathBuf, prefs: policy::Intervals) -> io::Resu
     fs::create_dir_all(home)?;
     let _guard = guard(home)?;
     fs::write(home.join("paused"), b"Configuring")?;
+    wait::cancel(home);
     if exe.parent() != Some(home) {
-        write_file(&home.join("AutoPatch.exe"), &fs::read(&exe)?)?;
+        let host = home.join("AutoPatch.exe");
+        let bytes = fs::read(&exe)?;
+        if fs::read(&host).ok().as_ref() != Some(&bytes) {
+            write_file(&host, &bytes)?;
+        }
         write_file(&home.join("patch.exe"), &helper)?;
     }
     write_file(&home.join("target.txt"), target.as_bytes())?;
     write_file(&home.join("state.txt"), b"")?;
     save_intervals(home, prefs)?;
     write_file(&home.join("revision.txt"), REV.to_string().as_bytes())?;
-    schedule(home, true, prefs.app_minutes)?;
+    schedule(home, true, policy::cadence(prefs))?;
     fs::remove_file(home.join("paused"))?;
     Ok(())
 }
@@ -209,7 +231,7 @@ fn disable(home: &Path) -> io::Result<()> {
     let lock = guard(home)?;
     fs::write(home.join("paused"), b"Disabled")?;
     schedule(home, false, 0)?;
-    drop(lock);
+    wait::cancel(home);
     let inside = std::env::current_exe()?.parent() == Some(home);
     for f in [
         "patch.exe",
@@ -218,28 +240,40 @@ fn disable(home: &Path) -> io::Result<()> {
         "revision.txt",
         "last.log",
         "target.txt",
-        "lock",
-        "paused",
+        "wait.lock",
     ] {
         if inside && (f == "patch.exe" || f == "AutoPatch.exe") {
             continue;
         }
         let path = home.join(f);
         if path.try_exists()? {
-            fs::remove_file(path)?;
+            if let Err(e) = fs::remove_file(path) {
+                // A notification or another open panel can still own the
+                // executable. The schedule and its target are already disabled.
+                if f != "AutoPatch.exe" || !matches!(e.raw_os_error(), Some(5 | 32)) {
+                    return Err(e);
+                }
+            }
         }
     }
+    fs::remove_file(home.join("paused"))?;
+    drop(lock);
+    let _ = fs::remove_file(home.join("lock"));
     let _ = fs::remove_dir(home); // Keep interval preferences if present.
     Ok(())
 }
 
 fn guard(home: &Path) -> io::Result<fs::File> {
+    exclusive(home, "lock")
+}
+
+fn exclusive(home: &Path, name: &str) -> io::Result<fs::File> {
     OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .share_mode(0)
-        .open(home.join("lock"))
+        .open(home.join(name))
 }
 
 struct Windows {
@@ -355,11 +389,12 @@ fn read_state(path: &Path) -> State {
         retry_at: next(),
         check_at: next(),
         notified: next() as u32,
+        app_at: next(),
     }
 }
 
 fn run_once(home: &Path) -> io::Result<Vec<Event>> {
-    let _guard = guard(home)?;
+    let lock = guard(home)?;
     if home.join("paused").try_exists()? {
         return Ok(vec![]);
     }
@@ -375,15 +410,58 @@ fn run_once(home: &Path) -> io::Result<Vec<Event>> {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
-    policy::tick(&mut host, &mut state, now, REV, intervals(home));
+    let prefs = intervals(home);
+    let watching = state.waiting != 0 && wait::active(home);
+    if !watching {
+        policy::check_app(&mut host, &mut state, now, prefs);
+    }
     save_state(&path, &state)?;
+    if !watching && state.waiting != 0 && !cfg!(test) {
+        // A failed launch is recoverable. The next trigger retries normally.
+        let _ = wait::start(state.waiting);
+    }
+    // Network timeouts must never lock out a local install or the settings panel.
+    drop(lock);
+    let previous = (state.check_at, state.notified);
+    policy::check_release(&mut host, &mut state, now, REV, prefs);
+    if (state.check_at, state.notified) != previous {
+        let saved = (|| -> io::Result<bool> {
+            let _lock = guard(home)?;
+            if home.join("paused").try_exists()?
+                || intervals(home) != prefs
+                || Path::new(&fs::read_to_string(home.join("target.txt"))?) != host.root
+            {
+                return Ok(false);
+            }
+            let mut current = read_state(&path);
+            if (current.check_at, current.notified) != previous {
+                return Ok(false);
+            }
+            current.check_at = state.check_at;
+            current.notified = state.notified;
+            save_state(&path, &current)?;
+            Ok(true)
+        })();
+        if !matches!(saved, Ok(true)) {
+            host.events.retain(|e| !matches!(e, Event::Release(_)));
+        }
+    }
+    if state.waiting != 0 && read_state(&path).waiting != state.waiting {
+        host.events.retain(|e| !matches!(e, Event::CloseClient));
+    }
     Ok(host.events)
 }
 
 fn save_state(path: &Path, state: &State) -> io::Result<()> {
     let text = format!(
-        "{} {} {} {} {} {}\n",
-        state.done, state.waiting, state.failed, state.retry_at, state.check_at, state.notified
+        "{} {} {} {} {} {} {}\n",
+        state.done,
+        state.waiting,
+        state.failed,
+        state.retry_at,
+        state.check_at,
+        state.notified,
+        state.app_at
     );
     if fs::read(path).unwrap_or_default() != text.as_bytes() {
         write_file(path, text.as_bytes())?;
@@ -395,14 +473,15 @@ fn show(events: Vec<Event>, home: &Path) {
     if events.is_empty() {
         return;
     }
+    let pending = matches!(&events[..], [Event::CloseClient]);
     let mut msg = String::new();
     let mut release = false;
     for event in events {
         let text=match event {
             Event::Installed=>tr("Патч установлен. Можно открыть Antigravity.","Patch applied. You can open Antigravity."),
-            Event::CloseClient=>tr("Полностью закройте Antigravity, включая значок в трее. Патч установится при следующей проверке.","Quit Antigravity, including its tray icon. The patch will be applied at the next check."),
+            Event::CloseClient=>tr("Сохраните работу и выйдите из Antigravity через трей. После выхода патч установится автоматически.","Save your work and quit Antigravity from the system tray. AutoPatch will apply the patch after exit."),
             Event::Incompatible=>tr("Этот клиент требует проверки совместимости. Запустите Check.cmd из архива патча.","This client needs a compatibility check. Run Check.cmd from the patch archive."),
-            Event::Failed=>tr("Установить патч не удалось. Повтор через час.","Could not install. Retrying in one hour."),
+            Event::Failed=>tr("Установить патч не удалось. Автопатчер повторит попытку.","Installation failed. AutoPatch will retry."),
             Event::Release(n)=>{
                 release=true;
                 msg.push_str(&format!("\n{} r{n}. ",tr("Вышла версия","New release")));
@@ -416,7 +495,9 @@ fn show(events: Vec<Event>, home: &Path) {
             msg.push('\n');
         }
     }
-    if dialog(&msg, if release { 0x44 } else { 0x40 }) == 6 && release {
+    if pending {
+        wait::prompt(&msg);
+    } else if dialog(&msg, if release { 0x44 } else { 0x40 }) == 6 && release {
         native::open_link(native::LATEST);
     }
 }
@@ -426,6 +507,11 @@ fn action(args: &[std::ffi::OsString]) -> io::Result<()> {
     let home = local.join("AntiGravity-SKVOZA-UI/Auto");
     let mode = args.first().and_then(|s| s.to_str()).unwrap_or("");
     match mode {
+        "--wait" => {
+            if let Some(stamp) = args.get(1).and_then(|s| s.to_str()?.parse().ok()) {
+                show(wait::after_exit(&home, stamp)?, &home);
+            }
+        }
         "--tick" => {
             // A stale task from another user profile must never act on this one.
             if std::env::current_exe()?.parent() != Some(home.as_path()) {
@@ -467,7 +553,7 @@ fn action(args: &[std::ffi::OsString]) -> io::Result<()> {
 fn main() {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if let Err(e) = action(&args) {
-        if args.first().is_none_or(|v| v != "--tick") {
+        if args.first().is_none_or(|v| v != "--tick" && v != "--wait") {
             dialog(&e.to_string(), 0x10);
         }
         std::process::exit(1);

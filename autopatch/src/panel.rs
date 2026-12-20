@@ -32,18 +32,20 @@ pub const GITHUB: i32 = 104;
 pub const TG: i32 = 105;
 pub const VPN: i32 = 106;
 pub const FOLDER: i32 = 107;
+pub const CHECK: i32 = 108;
 pub const WIDTH: i32 = 408;
-pub const HEIGHT: i32 = 366;
+pub const HEIGHT: i32 = 418;
 const ACTION: u32 = WM_APP + 1;
 const DONE: u32 = WM_APP + 2;
 const RESCALE: u32 = WM_APP + 3;
-const CONTROLS: [(i32, i32, i32, i32, i32); 7] = [
+const CONTROLS: [(i32, i32, i32, i32, i32); 8] = [
     (PATCH, 24, 90, 360, 44),
     (AUTO, 24, 163, 360, 46),
     (APP, 268, 214, 116, 38),
     (GITHUB, 268, 260, 116, 38),
-    (TG, 19, 316, 132, 40),
-    (VPN, 228, 316, 161, 40),
+    (CHECK, 24, 310, 360, 38),
+    (TG, 19, 368, 132, 40),
+    (VPN, 228, 368, 161, 40),
     (FOLDER, 346, 26, 38, 38),
 ];
 
@@ -66,11 +68,13 @@ pub struct View {
     pub warning: bool,
     pub hot: i32,
     pub legacy: bool,
+    pub queued: bool,
 }
 impl View {
     pub fn label(&self, id: i32) -> String {
         match id {
             PATCH if self.working => tr("Подождите…", "Working…"),
+            PATCH if self.queued => tr("Отменить ожидание", "Cancel waiting"),
             PATCH if !self.valid => tr("Выбрать папку Antigravity", "Choose Antigravity folder"),
             PATCH if self.installed => tr("Снять патч", "Remove patch"),
             PATCH => tr("Пропатчить сейчас", "Patch now"),
@@ -85,8 +89,15 @@ impl View {
                     }
                 )
             }
-            APP => return format!("Antigravity · {}", duration(APP, self.prefs.app_minutes)),
-            GITHUB => return format!("GitHub · {}", duration(GITHUB, self.prefs.github_hours)),
+            APP => return format!("Antigravity · {}", duration(self.prefs.app_minutes)),
+            GITHUB => return format!("GitHub · {}", duration(self.prefs.github_minutes)),
+            CHECK if self.legacy => {
+                return format!(
+                    "{} r{REV}",
+                    tr("Обновить автопатчер до", "Upgrade AutoPatch to")
+                )
+            }
+            CHECK => tr("Проверить GitHub сейчас", "Check GitHub now"),
             TG => "@cors_ai",
             VPN => tr("СКВОЗА VPN", "SKVOZA VPN"),
             FOLDER => tr("Выбрать папку приложения", "Select application folder"),
@@ -108,11 +119,11 @@ impl View {
         }
     }
 }
-pub fn duration(id: i32, n: u32) -> String {
-    let (value, unit) = if id == APP && n < 60 {
+pub fn duration(n: u32) -> String {
+    let (value, unit) = if n < 60 {
         (n, tr("мин", "min"))
     } else {
-        (if id == APP { 1 } else { n }, tr("ч", "hr"))
+        (n / 60, tr("ч", "hr"))
     };
     format!("{value} {unit}")
 }
@@ -219,7 +230,10 @@ unsafe fn refresh(win: HWND, v: &View) {
     for (id, ..) in CONTROLS {
         let button = GetDlgItem(win, id);
         SetWindowTextW(button, wide(&v.label(id)).as_ptr());
-        EnableWindow(button, (!v.working || id == TG || id == VPN) as i32);
+        EnableWindow(
+            button,
+            (id == TG || id == VPN || (!v.working && (!v.queued || id == PATCH))) as i32,
+        );
         InvalidateRect(button, null(), 0);
     }
     InvalidateRect(win, null(), 0);
@@ -230,13 +244,18 @@ unsafe fn popup(win: HWND, id: i32, dpi: u32) -> Option<u32> {
     if menu.is_null() {
         return None;
     }
-    let values = if id == APP {
-        policy::APP_INTERVALS
+    let values: &[u32] = if id == APP {
+        &policy::APP_INTERVALS
     } else {
-        policy::GITHUB_INTERVALS
+        &policy::GITHUB_INTERVALS
     };
-    for n in values {
-        AppendMenuW(menu, MF_OWNERDRAW, (id * 100 + n as i32) as usize, null());
+    for &n in values {
+        AppendMenuW(
+            menu,
+            MF_OWNERDRAW,
+            (id as usize * 2048) + n as usize,
+            null(),
+        );
     }
     let mut rect = RECT::default();
     GetWindowRect(GetDlgItem(win, id), &mut rect);
@@ -251,7 +270,7 @@ unsafe fn popup(win: HWND, id: i32, dpi: u32) -> Option<u32> {
     );
     DestroyMenu(menu);
     if result > 0 {
-        Some((result % 100) as u32)
+        Some((result % 2048) as u32)
     } else {
         None
     }
@@ -315,12 +334,17 @@ unsafe extern "system" fn proc(win: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
     }
 }
 
-type WorkResult = io::Result<(String, bool, Vec<policy::Event>)>;
+enum Outcome {
+    Done(String, bool, Vec<policy::Event>),
+    Wait,
+}
+type WorkResult = io::Result<Outcome>;
 enum Job {
     Patch(bool),
     Enable,
     Disable,
     Settings(policy::Intervals),
+    Check,
 }
 
 fn work(
@@ -332,14 +356,44 @@ fn work(
 ) -> WorkResult {
     let mut events = vec![];
     match job {
+        Job::Check => {
+            let (msg, warning) = match native::latest() {
+                Some(n) if n > REV => {
+                    events.push(policy::Event::Release(n));
+                    (
+                        format!("{} r{n}", tr("Доступна версия", "Version available")),
+                        false,
+                    )
+                }
+                Some(_) => (
+                    format!("AutoPatch r{REV} · {}", tr("Обновлений нет", "Up to date")),
+                    false,
+                ),
+                None => (
+                    tr("Нет соединения с GitHub", "GitHub unavailable").into(),
+                    true,
+                ),
+            };
+            return Ok(Outcome::Done(msg, warning, events));
+        }
         Job::Patch(remove) => {
             fs::create_dir_all(home)?;
             let _guard = super::guard(home)?;
             let host = client(home, root);
-            let result = host.launch_patch(false, remove)?;
+            let result = if !remove && super::wait::running(root) {
+                Attempt::Busy
+            } else {
+                host.launch_patch(false, remove)?
+            };
             match result {
+                Attempt::Busy if !remove && !was_enabled && super::wait::running(root) => {
+                    return Ok(Outcome::Wait)
+                }
                 Attempt::Busy => {
-                    return Ok((
+                    if !remove && was_enabled {
+                        super::wait::queue(&host)?;
+                    }
+                    return Ok(Outcome::Done(
                         tr(
                             "Выйдите из Antigravity через трей",
                             "Quit Antigravity from the system tray",
@@ -347,7 +401,7 @@ fn work(
                         .into(),
                         true,
                         events,
-                    ))
+                    ));
                 }
                 Attempt::Incompatible => {
                     return Err(io::Error::other(tr(
@@ -382,12 +436,12 @@ fn work(
                 }
                 _ => true,
             });
-            return Ok((status, warning, events));
+            return Ok(Outcome::Done(status, warning, events));
         }
         Job::Disable => disable(home)?,
         Job::Settings(next) => configure(home, root, next, was_enabled)?,
     }
-    Ok((String::new(), false, events))
+    Ok(Outcome::Done(String::new(), false, events))
 }
 
 pub fn open(home: PathBuf, mut root: PathBuf, request_enable: bool) -> io::Result<()> {
@@ -457,6 +511,7 @@ pub fn open(home: PathBuf, mut root: PathBuf, request_enable: bool) -> io::Resul
             warning: false,
             hot: 0,
             legacy: false,
+            queued: false,
         });
         let reload = |v: &mut View, root: &Path| {
             v.valid = valid(root);
@@ -525,24 +580,28 @@ pub fn open(home: PathBuf, mut root: PathBuf, request_enable: bool) -> io::Resul
         }
         let mut stamp = client(&home, &root).fingerprint();
         // Keep the open panel in sync when a scheduled or manual patch finishes elsewhere.
-        SetTimer(win, 1, 4000, None);
+        SetTimer(win, 1, 1000, None);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
             if msg.hwnd == win && msg.message == WM_TIMER && !v.working {
                 let fresh = client(&home, &root).fingerprint();
-                if fresh != 0 && fresh != stamp {
+                if fresh != stamp {
+                    v.queued = false;
                     reload(&mut v, &root);
                     v.message.clear();
                     v.warning = false;
                     stamp = fresh;
                     refresh(win, &v);
+                } else if v.queued && !super::wait::running(&root) {
+                    v.queued = false;
+                    PostMessageW(win, ACTION, PATCH as usize, 0);
                 }
                 continue;
             }
             if msg.message == WM_MOUSEMOVE || msg.message == 0x02a3 {
                 // WM_MOUSELEAVE
                 let id = GetDlgCtrlID(msg.hwnd);
-                let new = if msg.message == WM_MOUSEMOVE && (PATCH..=FOLDER).contains(&id) {
+                let new = if msg.message == WM_MOUSEMOVE && (PATCH..=CHECK).contains(&id) {
                     id
                 } else {
                     0
@@ -581,7 +640,16 @@ pub fn open(home: PathBuf, mut root: PathBuf, request_enable: bool) -> io::Resul
                         .join()
                         .unwrap_or_else(|_| Err(io::Error::other("AutoPatch")))
                     {
-                        Ok((status, warning, events)) => {
+                        Ok(Outcome::Wait) => {
+                            v.queued = true;
+                            v.message = tr(
+                                "Выйдите из Antigravity через трей",
+                                "Quit Antigravity from the tray",
+                            )
+                            .into();
+                            v.warning = true;
+                        }
+                        Ok(Outcome::Done(status, warning, events)) => {
                             v.message = status;
                             v.warning = warning;
                             show(events, &home);
@@ -612,6 +680,15 @@ pub fn open(home: PathBuf, mut root: PathBuf, request_enable: bool) -> io::Resul
                     continue;
                 }
                 if v.working {
+                    continue;
+                }
+                if v.queued {
+                    if id == PATCH {
+                        v.queued = false;
+                        v.warning = false;
+                        v.message.clear();
+                        refresh(win, &v);
+                    }
                     continue;
                 }
                 if id == FOLDER || (id == PATCH && !v.valid) {
@@ -666,6 +743,8 @@ pub fn open(home: PathBuf, mut root: PathBuf, request_enable: bool) -> io::Resul
                     }
                     AUTO if v.enabled => Job::Disable,
                     AUTO if v.valid => Job::Enable,
+                    CHECK if v.legacy => Job::Enable,
+                    CHECK => Job::Check,
                     AUTO => {
                         PostMessageW(win, ACTION, FOLDER as usize, 0);
                         continue;
@@ -678,7 +757,7 @@ pub fn open(home: PathBuf, mut root: PathBuf, request_enable: bool) -> io::Resul
                         if id == APP {
                             prefs.app_minutes = n;
                         } else {
-                            prefs.github_hours = n;
+                            prefs.github_minutes = n;
                         }
                         if prefs == v.prefs && !v.legacy {
                             continue;
@@ -691,6 +770,7 @@ pub fn open(home: PathBuf, mut root: PathBuf, request_enable: bool) -> io::Resul
                     Job::Patch(true) => tr("Восстановление оригинала…", "Restoring original…"),
                     Job::Patch(false) => tr("Установка патча…", "Applying patch…"),
                     Job::Enable => tr("Включение автопатчера…", "Enabling AutoPatch…"),
+                    Job::Check => tr("Проверка GitHub…", "Checking GitHub…"),
                     _ => tr("Сохранение настроек…", "Saving settings…"),
                 }
                 .into();

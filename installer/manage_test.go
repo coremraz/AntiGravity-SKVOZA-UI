@@ -1,11 +1,34 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 )
+
+func TestTreeMatchesSerialReceipt(t *testing.T) {
+	root := t.TempDir()
+	h := sha256.New()
+	for i := 0; i < 32; i++ {
+		name := fmt.Sprintf("%02d.bin", i)
+		p := filepath.Join(root, name)
+		payload := make([]byte, (31-i)*8192)
+		if err := os.WriteFile(p, payload, 0644); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(h, "%d:%s:%o:64:%x\n", len(name), name, info.Mode(), sha256.Sum256(payload))
+	}
+	if got, err := tree(root); err != nil || got != fmt.Sprintf("%x", h.Sum(nil)) {
+		t.Fatal("parallel scan changed the backup receipt", got, err)
+	}
+}
 
 func fixture(t *testing.T) (string, string, receipt) {
 	t.Helper()

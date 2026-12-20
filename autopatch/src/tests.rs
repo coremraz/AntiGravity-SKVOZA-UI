@@ -68,7 +68,7 @@ fn wait_then_patch_once_per_build() {
     }
     assert!(m.patched);
     assert_eq!(m.calls, 4);
-    assert_eq!(m.checks, 1);
+    assert_eq!(m.checks, 4);
     m.stamp += 1;
     m.patched = false;
     policy::tick(&mut m, &mut s, 3600, REV, policy::defaults());
@@ -104,7 +104,7 @@ fn no_network_still_patches_and_recovers() {
     for now in [600, 1200, 3600, 3700, 90000] {
         policy::tick(&mut m, &mut s, now, REV, policy::defaults());
     }
-    assert_eq!(m.checks, 3);
+    assert_eq!(m.checks, 5);
     assert!(matches!(
         &m.notices[..],
         [Event::Installed, Event::Release(_)]
@@ -121,7 +121,7 @@ fn retry_and_no_popup_loop() {
     for now in [0, 600, 1200, 3600] {
         policy::tick(&mut m, &mut s, now, REV, policy::defaults());
     }
-    assert_eq!(m.calls, 2);
+    assert_eq!(m.calls, 4);
     assert!(matches!(&m.notices[..], [Event::Failed]));
     m.fail = false;
     policy::tick(&mut m, &mut s, 7200, REV, policy::defaults());
@@ -159,7 +159,13 @@ fn isolated_tick() {
     };
     assert_eq!(local_dir().unwrap(), PathBuf::from(test_root));
     let home = local_dir().unwrap().join("AntiGravity-SKVOZA-UI/Auto");
-    let events = run_once(&home).unwrap();
+    let events = if std::env::var_os("SKVOZA_WAIT_EXIT").is_some() {
+        let stamp = read_state(&home.join("state.txt")).waiting;
+        assert_ne!(stamp, 0);
+        wait::after_exit(&home, stamp).unwrap()
+    } else {
+        run_once(&home).unwrap()
+    };
     let result = match &events[..] {
         [] => "idle",
         [Event::Installed] => "installed",
@@ -177,7 +183,7 @@ fn temporary_schedule() {
     let home = std::env::temp_dir().join(format!("AutoPatch test & {}", std::process::id()));
     fs::create_dir(&home).unwrap();
     // No target or executable is placed here. A trigger cannot patch anything.
-    schedule(&home, true, 15).unwrap();
+    schedule(&home, true, policy::cadence(policy::defaults())).unwrap();
     let result = system("schtasks.exe")
         .args(["/Query", "/TN", &task_name(&home), "/XML"])
         .output();
@@ -185,7 +191,8 @@ fn temporary_schedule() {
     fs::remove_dir(&home).unwrap();
     let xml = String::from_utf8_lossy(&result.unwrap().stdout).replace('\0', "");
     for want in [
-        "<Interval>PT15M</Interval>",
+        "<Interval>PT1M</Interval>",
+        "<MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>",
         "InteractiveToken",
         "<DisallowStartIfOnBatteries>false",
         "AutoPatch.exe",
@@ -197,7 +204,7 @@ fn temporary_schedule() {
 
 #[test]
 fn configurable_intervals_and_bad_values() {
-    let custom = policy::validated(15, 3);
+    let custom = policy::validated(15, 180);
     let mut host = mock();
     let mut state = policy::initial();
     for now in [0, 900, 10799, 10800] {
@@ -208,10 +215,58 @@ fn configurable_intervals_and_bad_values() {
     assert!(policy::validated(0, 0) == policy::defaults());
     let home = std::env::temp_dir().join(format!("AutoPatch intervals {}", std::process::id()));
     fs::create_dir(&home).unwrap();
+    fs::write(home.join("intervals.txt"), "10 24\n").unwrap();
+    assert!(intervals(&home) == policy::defaults());
+    save_intervals(&home, policy::validated(10, 1440)).unwrap();
+    assert!(intervals(&home) == policy::validated(10, 1440));
+    fs::write(home.join("intervals.txt"), "15 3\n").unwrap();
+    assert!(intervals(&home) == custom);
     configure(&home, &home, custom, false).unwrap();
     assert!(intervals(&home) == custom);
     assert!(!home.join("target.txt").exists());
     fs::remove_file(home.join("intervals.txt")).unwrap();
     fs::remove_file(home.join("lock")).unwrap();
     fs::remove_dir(home).unwrap();
+}
+
+#[test]
+fn independent_schedules_recover_from_jitter_and_offline() {
+    let prefs = policy::validated(60, 5);
+    assert_eq!(policy::cadence(prefs), 5);
+    assert_eq!(policy::cadence(policy::validated(2, 15)), 1);
+    let mut m = mock();
+    let mut s = policy::initial();
+    m.remote = None;
+    policy::tick(&mut m, &mut s, 9, REV, prefs);
+    assert_eq!((s.app_at, s.check_at), (3600, 300));
+    m.remote = Some(REV + 1);
+    m.stamp += 1;
+    m.patched = false;
+    for now in [299, 301, 600, 901, 1200] {
+        policy::tick(&mut m, &mut s, now, REV, prefs);
+    }
+    assert_eq!((m.calls, m.checks), (1, 5));
+    assert!(matches!(
+        &m.notices[..],
+        [Event::Installed, Event::Release(_)]
+    ));
+    policy::tick(&mut m, &mut s, 3600, REV, prefs);
+    assert_eq!(m.calls, 2);
+    assert_eq!(panel::duration(1440).split_whitespace().next(), Some("24"));
+}
+
+#[test]
+fn fast_defaults_retry_transient_failures_only() {
+    let mut m = mock();
+    let mut s = policy::initial();
+    m.fail = true;
+    for now in [0, 61, 120, 180, 240] {
+        policy::tick(&mut m, &mut s, now, REV, policy::defaults());
+    }
+    assert_eq!((m.calls, m.checks), (1, 1));
+    assert_eq!((s.app_at, s.check_at), (300, 900));
+    m.fail = false;
+    policy::tick(&mut m, &mut s, 300, REV, policy::defaults());
+    assert!(m.patched);
+    assert_eq!(m.calls, 2);
 }
