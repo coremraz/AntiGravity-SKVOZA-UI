@@ -5,3 +5,4 @@ __pycache__/
 *.pyc
 /installer/patch
 /installer/patch.exe
+/autopatch/target/

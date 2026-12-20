@@ -81,11 +81,6 @@ func run(args []string) (string, error) {
 			return "", e
 		}
 	}
-	if mode == "uninstall" && pause != "" {
-		if e = os.WriteFile(pause, []byte("Uninstall requested\n"), 0600); e != nil {
-			return "", e
-		}
-	}
 	p, e := payload()
 	if e != nil {
 		return "", e
@@ -117,6 +112,11 @@ func run(args []string) (string, error) {
 		if mode == "uninstall" {
 			if e = ensureClosed(root); e != nil {
 				return "", e
+			}
+			if pause != "" {
+				if e = os.WriteFile(pause, []byte("Uninstall requested\n"), 0600); e != nil {
+					return "", e
+				}
 			}
 			if e = uninstall(root, state, r); e != nil {
 				return "", e

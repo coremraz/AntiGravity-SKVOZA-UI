@@ -1,6 +1,10 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 mod native;
-mod policy;
+mod policy {
+    include!(concat!(env!("OUT_DIR"), "/policy.rs"));
+}
+mod paint;
+mod panel;
 use native::{dialog, language as tr};
 use policy::{Attempt, Event, Host, State};
 use std::fs::{self, OpenOptions};
@@ -13,8 +17,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const REV: u32 = include!("revision.in");
-const WORKERS: [[u8; 32]; 2] = include!("workers.in");
+const REV: u32 = include!(concat!(env!("OUT_DIR"), "/revision.in"));
+const WORKERS: [[u8; 32]; 2] = include!(concat!(env!("OUT_DIR"), "/workers.in"));
 const NO_WINDOW: u32 = 0x08000000;
 fn local_dir() -> io::Result<PathBuf> {
     let base = std::env::var_os("LOCALAPPDATA").ok_or_else(|| Error::other("LOCALAPPDATA"))?;
@@ -54,7 +58,7 @@ fn task_name(home: &Path) -> String {
     )
 }
 
-fn schedule(home: &Path, enable: bool) -> io::Result<()> {
+fn schedule(home: &Path, enable: bool, minutes: u32) -> io::Result<()> {
     let name = task_name(home);
     let mut command = system("schtasks.exe");
     let task = home.join("task.xml");
@@ -67,7 +71,9 @@ fn schedule(home: &Path, enable: bool) -> io::Result<()> {
             .replace('&', "&amp;")
             .replace('<', "&lt;")
             .replace('>', "&gt;");
-        let xml = include_str!("task.xml").replace("{exe}", &exe);
+        let xml = include_str!("task.xml")
+            .replace("{minutes}", &minutes.to_string())
+            .replace("{exe}", &exe);
         let bytes: Vec<u8> = std::iter::once(0xfeffu16)
             .chain(xml.encode_utf16())
             .flat_map(u16::to_le_bytes)
@@ -94,7 +100,80 @@ fn schedule(home: &Path, enable: bool) -> io::Result<()> {
     Ok(())
 }
 
-fn enable(home: &Path, requested: PathBuf) -> io::Result<()> {
+fn intervals(home: &Path) -> policy::Intervals {
+    let source = fs::read_to_string(home.join("intervals.txt")).unwrap_or_default();
+    let mut values = source
+        .split_whitespace()
+        .map(|s| s.parse::<u32>().unwrap_or(0));
+    policy::validated(values.next().unwrap_or(0), values.next().unwrap_or(0))
+}
+
+fn save_intervals(home: &Path, value: policy::Intervals) -> io::Result<()> {
+    write_file(
+        &home.join("intervals.txt"),
+        format!("{} {}\n", value.app_minutes, value.github_hours).as_bytes(),
+    )
+}
+
+fn active(home: &Path) -> bool {
+    home.join("target.txt").is_file()
+        && !home.join("paused").exists()
+        && system("schtasks.exe")
+            .args(["/Query", "/TN", &task_name(home)])
+            .output()
+            .is_ok_and(|o| o.status.success())
+}
+
+fn worker_path(home: &Path) -> io::Result<PathBuf> {
+    let exe = std::env::current_exe()?;
+    if exe.parent() == Some(home) {
+        return Ok(home.join("patch.exe"));
+    }
+    let arm = std::env::var("PROCESSOR_ARCHITECTURE").as_deref() == Ok("ARM64")
+        || std::env::var("PROCESSOR_ARCHITEW6432").as_deref() == Ok("ARM64");
+    let worker = if arm {
+        "patch-arm64.exe"
+    } else {
+        "patch-amd64.exe"
+    };
+    let file = exe.parent().unwrap().join("bin").join(worker);
+    if !file.is_file() {
+        return Err(io::Error::other(tr(
+            "Распакуйте архив целиком. Рядом с AutoPatch.exe должна быть папка bin.",
+            "Extract the whole ZIP. Keep the bin folder next to AutoPatch.exe.",
+        )));
+    }
+    Ok(file)
+}
+
+fn configure(home: &Path, root: &Path, prefs: policy::Intervals, enabled: bool) -> io::Result<()> {
+    if enabled
+        && fs::read_to_string(home.join("revision.txt")).unwrap_or_default() != REV.to_string()
+    {
+        return enable(home, root.to_owned(), prefs);
+    }
+    fs::create_dir_all(home)?;
+    let _guard = guard(home)?;
+    let previous = intervals(home);
+    if enabled && previous.app_minutes != prefs.app_minutes {
+        schedule(home, true, prefs.app_minutes)?;
+    }
+    if enabled && previous.github_hours != prefs.github_hours {
+        let path = home.join("state.txt");
+        let mut state = read_state(&path);
+        state.check_at = 0;
+        save_state(&path, &state)?;
+    }
+    if let Err(e) = save_intervals(home, prefs) {
+        if enabled && previous.app_minutes != prefs.app_minutes {
+            let _ = schedule(home, true, previous.app_minutes);
+        }
+        return Err(e);
+    }
+    Ok(())
+}
+
+fn enable(home: &Path, requested: PathBuf, prefs: policy::Intervals) -> io::Result<()> {
     let full = requested.canonicalize()?;
     let target = full.to_str().ok_or_else(|| Error::other("Invalid path"))?;
     let target = target.strip_prefix(r"\\?\").unwrap_or(target);
@@ -106,22 +185,19 @@ fn enable(home: &Path, requested: PathBuf) -> io::Result<()> {
         return Err(Error::other("Select the Antigravity Desktop directory containing Antigravity.exe and resources/app.asar."));
     }
     let exe = std::env::current_exe()?;
-    let arm = std::env::var("PROCESSOR_ARCHITECTURE").as_deref() == Ok("ARM64")
-        || std::env::var("PROCESSOR_ARCHITEW6432").as_deref() == Ok("ARM64");
-    let worker = if arm {
-        "patch-arm64.exe"
-    } else {
-        "patch-amd64.exe"
-    };
-    let helper = read_worker(&exe.parent().unwrap().join("bin").join(worker))?;
+    let helper = read_worker(&worker_path(home)?)?;
     fs::create_dir_all(home)?;
     let _guard = guard(home)?;
     fs::write(home.join("paused"), b"Configuring")?;
-    write_file(&home.join("AutoPatch.exe"), &fs::read(&exe)?)?;
-    write_file(&home.join("patch.exe"), &helper)?;
+    if exe.parent() != Some(home) {
+        write_file(&home.join("AutoPatch.exe"), &fs::read(&exe)?)?;
+        write_file(&home.join("patch.exe"), &helper)?;
+    }
     write_file(&home.join("target.txt"), target.as_bytes())?;
     write_file(&home.join("state.txt"), b"")?;
-    schedule(home, true)?;
+    save_intervals(home, prefs)?;
+    write_file(&home.join("revision.txt"), REV.to_string().as_bytes())?;
+    schedule(home, true, prefs.app_minutes)?;
     fs::remove_file(home.join("paused"))?;
     Ok(())
 }
@@ -132,23 +208,28 @@ fn disable(home: &Path) -> io::Result<()> {
     }
     let lock = guard(home)?;
     fs::write(home.join("paused"), b"Disabled")?;
-    schedule(home, false)?;
+    schedule(home, false, 0)?;
     drop(lock);
+    let inside = std::env::current_exe()?.parent() == Some(home);
     for f in [
         "patch.exe",
         "AutoPatch.exe",
         "state.txt",
+        "revision.txt",
         "last.log",
         "target.txt",
         "lock",
         "paused",
     ] {
+        if inside && (f == "patch.exe" || f == "AutoPatch.exe") {
+            continue;
+        }
         let path = home.join(f);
         if path.try_exists()? {
             fs::remove_file(path)?;
         }
     }
-    let _ = fs::remove_dir(home); // only if empty
+    let _ = fs::remove_dir(home); // Keep interval preferences if present.
     Ok(())
 }
 
@@ -167,13 +248,22 @@ struct Windows {
     events: Vec<Event>,
 }
 impl Windows {
-    fn launch_patch(&self) -> io::Result<Attempt> {
-        let worker = self.home.join("patch.exe");
+    fn launch_patch(&self, auto: bool, remove: bool) -> io::Result<Attempt> {
+        let worker = if auto {
+            self.home.join("patch.exe")
+        } else {
+            worker_path(&self.home)?
+        };
         // Deny writes and replacement between verification and process startup.
         let _lock = OpenOptions::new().read(true).share_mode(1).open(&worker)?;
         read_worker(&worker)?;
-        let out = Command::new(&worker)
-            .args(["install", "--automatic", "--app"])
+        let mut cmd = Command::new(&worker);
+        cmd.arg(if remove { "uninstall" } else { "install" });
+        if auto {
+            cmd.arg("--automatic");
+        }
+        let out = cmd
+            .arg("--app")
             .arg(&self.root)
             .creation_flags(NO_WINDOW)
             .output()?;
@@ -182,7 +272,7 @@ impl Windows {
             [out.stdout, out.stderr].concat(),
         );
         Ok(match out.status.code() {
-            Some(0) if self.has_patch() => Attempt::Installed,
+            Some(0) if self.has_patch() != remove => Attempt::Installed,
             Some(3) => Attempt::Busy,
             Some(4) => Attempt::Incompatible,
             _ => Attempt::Retry,
@@ -237,7 +327,7 @@ impl Host for Windows {
         json.contains("\"preview.cjs\"") && json.contains("\"dimensions.cjs\"")
     }
     fn install(&mut self) -> Attempt {
-        self.launch_patch().unwrap_or_else(|e| {
+        self.launch_patch(true, false).unwrap_or_else(|e| {
             let _ = fs::write(self.home.join("last.log"), e.to_string());
             Attempt::Retry
         })
@@ -285,15 +375,20 @@ fn run_once(home: &Path) -> io::Result<Vec<Event>> {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
-    policy::tick(&mut host, &mut state, now, REV);
+    policy::tick(&mut host, &mut state, now, REV, intervals(home));
+    save_state(&path, &state)?;
+    Ok(host.events)
+}
+
+fn save_state(path: &Path, state: &State) -> io::Result<()> {
     let text = format!(
         "{} {} {} {} {} {}\n",
         state.done, state.waiting, state.failed, state.retry_at, state.check_at, state.notified
     );
-    if fs::read(&path).unwrap_or_default() != text.as_bytes() {
-        write_file(&path, text.as_bytes())?;
+    if fs::read(path).unwrap_or_default() != text.as_bytes() {
+        write_file(path, text.as_bytes())?;
     }
-    Ok(host.events)
+    Ok(())
 }
 
 fn show(events: Vec<Event>, home: &Path) {
@@ -305,7 +400,7 @@ fn show(events: Vec<Event>, home: &Path) {
     for event in events {
         let text=match event {
             Event::Installed=>tr("Патч установлен. Можно открыть Antigravity.","Patch applied. You can open Antigravity."),
-            Event::CloseClient=>tr("Полностью закройте Antigravity, включая значок в трее. Патч установится при следующей проверке в течение 10 минут.","Quit Antigravity, including its tray icon. The patch will be applied at the next check within 10 minutes."),
+            Event::CloseClient=>tr("Полностью закройте Antigravity, включая значок в трее. Патч установится при следующей проверке.","Quit Antigravity, including its tray icon. The patch will be applied at the next check."),
             Event::Incompatible=>tr("Этот клиент требует проверки совместимости. Запустите Check.cmd из архива патча.","This client needs a compatibility check. Run Check.cmd from the patch archive."),
             Event::Failed=>tr("Установить патч не удалось. Повтор через час.","Could not install. Retrying in one hour."),
             Event::Release(n)=>{
@@ -322,7 +417,7 @@ fn show(events: Vec<Event>, home: &Path) {
         }
     }
     if dialog(&msg, if release { 0x44 } else { 0x40 }) == 6 && release {
-        native::open_release();
+        native::open_link(native::LATEST);
     }
 }
 
@@ -331,7 +426,13 @@ fn action(args: &[std::ffi::OsString]) -> io::Result<()> {
     let home = local.join("AntiGravity-SKVOZA-UI/Auto");
     let mode = args.first().and_then(|s| s.to_str()).unwrap_or("");
     match mode {
-        "--tick" => show(run_once(&home)?, &home),
+        "--tick" => {
+            // A stale task from another user profile must never act on this one.
+            if std::env::current_exe()?.parent() != Some(home.as_path()) {
+                return Err(io::Error::other("Unexpected scheduler location"));
+            }
+            show(run_once(&home)?, &home)
+        }
         "--disable" => {
             disable(&home)?;
             dialog(
@@ -342,23 +443,17 @@ fn action(args: &[std::ffi::OsString]) -> io::Result<()> {
                 0x40,
             );
         }
-        "" | "--enable" => {
+        "" | "--enable" | "--app" => {
             let target = args
                 .get(1)
                 .map(PathBuf::from)
+                .or_else(|| {
+                    fs::read_to_string(home.join("target.txt"))
+                        .ok()
+                        .map(PathBuf::from)
+                })
                 .unwrap_or_else(|| local.join("Programs/antigravity"));
-            let text=tr("Включить AutoPatch? Планировщик Windows будет проверять приложение каждые 10 минут и GitHub раз в сутки. Патч применяется только после закрытия Antigravity. Отключение через Disable AutoPatch.cmd.",
-                "Enable AutoPatch? Windows Task Scheduler will check the app every 10 minutes and GitHub daily. Patching waits until Antigravity is closed. Use Disable AutoPatch.cmd to turn it off.");
-            if dialog(&format!("{text}\n\n{}", target.display()), 0x24) != 6 {
-                return Ok(());
-            }
-            enable(&home, target)?;
-            let events = run_once(&home)?;
-            if events.is_empty() {
-                dialog(tr("Автопатчер включён.", "AutoPatch enabled."), 0x40);
-            } else {
-                show(events, &home);
-            }
+            panel::open(home, target, mode == "--enable")?;
         }
         _ => {
             return Err(Error::new(

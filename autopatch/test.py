@@ -19,7 +19,7 @@ parser.add_argument("--github", action="store_true")
 parser.add_argument("--scheduler", action="store_true", help="register, inspect and remove an inert test task")
 parser.add_argument("--app", type=Path)
 args = parser.parse_args()
-archive = ROOT / "dist/AntiGravity-SKVOZA-UI-r8-Windows.zip"
+archive = ROOT / "dist/AntiGravity-SKVOZA-UI-r9-Windows.zip"
 
 with tempfile.TemporaryDirectory() as work:
     base = Path(work)
@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as work:
     with zipfile.ZipFile(archive) as package:
         workers = [package.read(f"{archive.stem}/bin/patch-{arch}.exe") for arch in ("amd64", "arm64")]
         host = package.read(f"{archive.stem}/AutoPatch.exe")
-    compile_host(workers, test, 8, tests=True)
+    compile_host(workers, test, 9, tests=True)
     subprocess.run([test], check=True)
     if args.scheduler:
         subprocess.run([test, "--ignored", "temporary_schedule", "--nocapture"], check=True)
@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory() as work:
         exe.write_bytes(host)
         env = dict(os.environ, LOCALAPPDATA=str(base), SKVOZA_TEST_HOME=str(base))
         (home / "target.txt").write_text(str(client), encoding="utf-8")
-        (home / "state.txt").write_text(f"0 0 0 0 {int(time.time())+6000} 8")
+        (home / "state.txt").write_text(f"0 0 0 0 {int(time.time())+6000} 9")
 
         def tick(result):
             subprocess.run([test, "--ignored", "isolated_tick"], check=True, timeout=180,

@@ -2,7 +2,7 @@
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <Triggers>
     <TimeTrigger>
-      <Repetition><Interval>PT10M</Interval></Repetition>
+      <Repetition><Interval>PT{minutes}M</Interval></Repetition>
       <StartBoundary>2025-01-01T00:00:00</StartBoundary>
     </TimeTrigger>
   </Triggers>

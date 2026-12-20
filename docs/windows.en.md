@@ -4,19 +4,25 @@
 
 ## AutoPatch
 
-1. Download the [Windows ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r8/AntiGravity-SKVOZA-UI-r8-Windows.zip) and extract the entire folder. Open `AutoPatch.exe` next to `bin` and confirm. For a custom location, run `.\AutoPatch.exe --enable "D:\Apps\Antigravity"` in PowerShell with your own path.
-2. The first check runs immediately. If Antigravity is open, save your work and quit from the tray. Leave it closed until you receive the notification. Windows Task Scheduler checks every 10 minutes while you are signed in.
-3. A daily check for new GitHub releases offers to open the release page. To upgrade, download the new ZIP, extract it and run its `AutoPatch.exe`. AutoPatch never downloads executable files from the network.
-4. Run `Disable AutoPatch.cmd` from the extracted archive to remove the schedule. To restore the original client, also run `Uninstall.cmd`. Running `Uninstall.cmd` by itself pauses automatic checks.
+1. Download the [Windows ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r9/AntiGravity-SKVOZA-UI-r9-Windows.zip) and extract the entire folder. Open **`AutoPatch.exe`** next to `bin`. Opening the window leaves the app and schedule unchanged.
+2. Check the version shown next to Antigravity. For a custom location, click the folder icon and select the directory containing `Antigravity.exe`. Turn off AutoPatch before switching folders.
+3. **To patch once**, save your work, quit Antigravity from the tray, and click **Patch now**. Wait for **Patch installed** before starting Antigravity.
+4. **To patch automatically**, turn on **AutoPatch**. The first check runs immediately. After a compatible update, patching runs at the next check with the client closed. Windows Task Scheduler runs checks while you are signed in. You can close the window.
+5. Select an interval in each row. Antigravity supports 5, 10, 15, 30 or 60 minutes. GitHub supports 1, 3, 6, 12 or 24 hours. Defaults are 10 minutes and 24 hours. Settings save immediately. Turning AutoPatch off stops both checks.
+6. **To restore the original**, quit Antigravity, click **Remove patch** and confirm. This pauses AutoPatch. To remove the schedule and keep the patch, turn off the switch or run `Disable AutoPatch.cmd`.
 
-Files and the last attempt log (`last.log`) are saved in `%LOCALAPPDATA%\AntiGravity-SKVOZA-UI\Auto`. Run `Check.cmd` for compatibility diagnostics. An incompatible build is skipped until the client changes or you enable AutoPatch again. AutoPatch is an x64 executable and needs x64 emulation on ARM64. The regular installer ships native x64 and ARM64 builds.
+**If r8 is already enabled**, open the new program in the r9 folder and toggle AutoPatch off and back on. You can keep a working patch.
+
+New release notifications offer to open GitHub. AutoPatch never downloads executables from the network. The footer links to [the author on Telegram](https://t.me/cors_ai) and [SKVOZA VPN](https://skvoza.online/).
+
+The last attempt log is stored at `%LOCALAPPDATA%\AntiGravity-SKVOZA-UI\Auto\last.log`. Use `Check.cmd` for compatibility diagnostics. AutoPatch is an x64 executable and needs x64 emulation on ARM64. The regular installer includes native x64 and ARM64 builds.
 
 ## Manual installation
 
 1. Make sure you have **Antigravity Desktop** for x64 or ARM64 installed.
-2. Download `AntiGravity-SKVOZA-UI-r8-Windows.zip` and extract the whole archive to a separate folder such as Downloads. Keep `Install.cmd`, `Uninstall.cmd`, and `bin` together. [Download the archive](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r8/AntiGravity-SKVOZA-UI-r8-Windows.zip)
+2. Download `AntiGravity-SKVOZA-UI-r9-Windows.zip` and extract the whole archive to a separate folder such as Downloads. Keep `Install.cmd`, `Uninstall.cmd`, and `bin` together. [Download the archive](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r9/AntiGravity-SKVOZA-UI-r9-Windows.zip)
 3. Save your work. Right-click Antigravity’s system tray icon and choose **Quit**. Also quit any older portable copy you may have been using.
-4. Double-click `Install.cmd`. It selects the correct CPU architecture. You need permission to write to the installation’s parent directory and free space for one more copy of the app. These Windows files are distributed without an Authenticode signature. Checksums are available on the [release page](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/r8).
+4. Double-click `Install.cmd`. It selects the correct CPU architecture. You need permission to write to the installation’s parent directory and free space for one more copy of the app. These Windows files are distributed without an Authenticode signature. Checksums are available on the [release page](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/r9).
 5. Wait for `UI patch installed`, then launch Antigravity from Start. Right-click a local file link in a chat. **Copy path** should have an icon.
 
 ## Updates and installation path

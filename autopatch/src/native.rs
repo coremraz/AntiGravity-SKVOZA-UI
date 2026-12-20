@@ -58,12 +58,12 @@ extern "system" {
         show: i32,
     ) -> isize;
 }
-pub fn open_release() {
+pub fn open_link(url: &str) {
     unsafe {
         ShellExecuteW(
             null_mut(),
             wide("open").as_ptr(),
-            wide(LATEST).as_ptr(),
+            wide(url).as_ptr(),
             null(),
             null(),
             1,

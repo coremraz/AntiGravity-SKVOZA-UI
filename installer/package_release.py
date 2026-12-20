@@ -14,7 +14,7 @@ import zipfile
 HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parent))
 from autopatch.build import compile_host
-REVISION=8
+REVISION=9
 PRODUCT="AntiGravity-SKVOZA-UI"
 OUT=HERE.parent/"dist"
 UNIX='''#!/bin/sh

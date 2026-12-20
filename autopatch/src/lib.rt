@@ -1,6 +1,26 @@
 #![dialect(Rust)]
 // Portable Rattle policy. All I/O is supplied by the host. A tick does not
 // block on a running client, execute remote code, or initiate a download.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Intervals {
+    pub app_minutes: u32,
+    pub github_hours: u32,
+}
+
+pub const APP_INTERVALS: [u32; 5] = [5, 10, 15, 30, 60];
+pub const GITHUB_INTERVALS: [u32; 5] = [1, 3, 6, 12, 24];
+
+pub fn defaults() -> Intervals {
+    Intervals { app_minutes: 10, github_hours: 24 }
+}
+
+pub fn validated(minutes: u32, hours: u32) -> Intervals {
+    let mut value = defaults();
+    if APP_INTERVALS.contains(&minutes) { value.app_minutes = minutes; }
+    if GITHUB_INTERVALS.contains(&hours) { value.github_hours = hours; }
+    value
+}
+
 pub struct State {
     pub done: u64,
     pub waiting: u64,
@@ -50,11 +70,11 @@ pub fn revision(location: &str) -> Option<u32> {
         if !digits {
             if c == b'r' && (previous == 0 || previous == b'-') {
                 digits = true;
-            } else if !(c == b'v' || c == b'.' || c == b'-' || (c >= b'0' && c <= b'9')) {
+            } else if !(c == b'v' || c == b'.' || c == b'-' || c.is_ascii_digit()) {
                 return None;
             }
         } else {
-            if c < b'0' || c > b'9' || n > 999999 { return None; }
+            if !c.is_ascii_digit() || n > 999999 { return None; }
             n = n * 10 + (c - b'0') as u32;
         }
         previous = c;
@@ -67,7 +87,7 @@ pub fn due(now: u64, next: u64, interval: u64) -> bool {
     now >= next || next - now > interval
 }
 
-pub fn tick<H: Host>(host: &mut H, state: &mut State, now: u64, local: u32) {
+pub fn tick<H: Host>(host: &mut H, state: &mut State, now: u64, local: u32, intervals: Intervals) {
     let stamp = host.fingerprint();
     if stamp != 0 && stamp != state.done &&
         (stamp != state.failed || due(now, state.retry_at, 3600)) {
@@ -105,10 +125,11 @@ pub fn tick<H: Host>(host: &mut H, state: &mut State, now: u64, local: u32) {
             }
         }
     }
-    if due(now, state.check_at, 86400) {
+    let interval = intervals.github_hours as u64 * 3600;
+    if due(now, state.check_at, interval) {
         match host.latest() {
             Some(remote) => {
-                state.check_at = now + 86400;
+                state.check_at = now + interval;
                 if remote > local && remote > state.notified {
                     state.notified = remote;
                     host.notify(Event::Release(remote));
