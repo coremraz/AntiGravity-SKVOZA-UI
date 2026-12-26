@@ -1,4 +1,5 @@
 """Offline smoke test on a built desktop. Requires Playwright, psutil and FFmpeg."""
+import base64
 import hashlib
 import json
 import os
@@ -14,6 +15,72 @@ import psutil
 from playwright.sync_api import sync_playwright
 
 HUB_ORIGINS = ("http://127.0.0.1:", "https://127.0.0.1:")
+
+
+def check_chat_media(page, home, ffmpeg):
+    """Mount the real chat chip and route its openUri callback to the real reader.
+
+    Only the filesystem provider is a fixture. The large-file branch uses
+    the desktop preview bridge, reading the actual padded files on disk.
+    """
+    results = []
+    for ext in ("jpg", "mp4"):
+        sample = home / ("small." + ext)
+        opts = ["-c:v","libx264","-bsf:v","filter_units=remove_types=6","-pix_fmt","yuv420p"] if ext == "mp4" else []
+        subprocess.run([ffmpeg,"-loglevel","error","-f","lavfi","-i","color=s=16x16:d=1",
+                        "-frames:v","1",*opts,str(sample)], check=True)
+        raw = sample.read_bytes()
+        assert len(raw) <= 1024
+        for size in (1024, 20*1024*1024, 20*1024*1024+1):
+            file = home / f"chat-{size}.{ext}"
+            with file.open("wb") as stream:
+                stream.write(raw)
+                stream.truncate(size)
+            page.evaluate("args=>agyQaChip(...args)", [file.as_uri(), size, base64.b64encode(raw).decode(), ext])
+            page.get_by_test_id("qa-file-link").click(timeout=5000)
+            result = page.evaluate("() => window.agyQaOpened")
+            assert result == [16,16,size > 20*1024*1024], (file, result)
+            results.append(file.name)
+    return results
+
+
+CHIP_PROBE = """
+window.agyQaChip=(uri,size,bytes,ext)=>{
+  const node=document.createElement("div");
+  node.style.cssText="position:fixed;top:10px;left:10px;z-index:2147483645";
+  document.body.append(node);
+  const root=(0,$n.createRoot)(node);
+  let resolve;
+  window.agyQaOpened=new Promise(ok=>resolve=ok);
+  const openUri=async value=>{
+    try {
+      const provider={agyDesktopFileProvider:true,isLocalConversation:()=>true,
+        stat:async()=>({size,mtime:1}),readFile:async()=>{
+          if(size>20971520)throw Error('unexpected full read');
+          const data=new Uint8Array(size);
+          data.set(Uint8Array.from(atob(bytes),c=>c.charCodeAt(0)));
+          return data;
+        }};
+      const q=await Rgb(Cg(value),provider,{conversationId:'offline-test'});
+      if(q?.data?.kind!=='binary')throw Error('unexpected response '+q?.error);
+      const asset=document.createElement(ext==='jpg'?'img':'video');
+      const dims=await new Promise((ok,fail)=>{
+        const timer=setTimeout(()=>fail(Error('decode timeout')),5000);
+        asset.onerror=()=>fail(Error('decode failed'));
+        asset.onload=asset.onloadedmetadata=()=>{
+          clearTimeout(timer);
+          ok([asset.naturalWidth||asset.videoWidth,asset.naturalHeight||asset.videoHeight]);
+        };
+        asset.src=q.data.blobUrl;
+      });
+      URL.revokeObjectURL(q.data.blobUrl);
+      resolve([...dims,q.data.agySize===size]);
+    } catch(err) { resolve(String(err)); }
+    finally {root.unmount();node.remove();}
+  };
+  root.render(F.createElement(CHIP,{fileUri:uri,openUri,iconOverride:null,testId:'qa-file-link'}));
+};
+"""
 
 
 def smoke(desktop, menu_image=None):
@@ -211,10 +278,24 @@ def smoke(desktop, menu_image=None):
                                        ("zc(L.", "Ec(O."), ("nm.Provider", "Bl.Provider"),
                                        ("$H.Provider", "UI.Provider"), ("Nz.Provider", "Iz.Provider")]:
                         probe = probe.replace(key, value)
+                elif "function SPd({conversationId:" in shipped_js or "function UPd({conversationId:" in shipped_js:
+                    newer = "function UPd({conversationId:" in shipped_js
+                    anchor = "function UPd({conversationId:" if newer else "function SPd({conversationId:"
+                    probe += CHIP_PROBE.replace("CHIP", "DLb" if newer else "ALb")
+                    for key, value in [("Rgb(Cg(", "Fmb(ng(" if newer else "Cmb(ng("),
+                                       ("$n.createRoot", "Cn.createRoot" if newer else "Dn.createRoot"),
+                                       ("F.createElement", "I.createElement"), ("VFd,", "gnd," if newer else "end,"),
+                                       ("pHb(", "LQb(" if newer else "IQb("), ("zc(L.", "Bc(N." if newer else "Cc(N."),
+                                       ("nm.Provider", "Hl.Provider" if newer else "Il.Provider"),
+                                       ("$H.Provider", "xJ.Provider" if newer else "yJ.Provider"),
+                                       ("Nz.Provider", "dA.Provider" if newer else "eA.Provider")]:
+                        probe = probe.replace(key, value)
                 assert shipped_js.count(anchor) == 1
                 page.route("**/main.js*", lambda route: route.fulfill(content_type="text/javascript", body=shipped_js.replace(anchor,probe+anchor)))
                 page.reload()
                 page.wait_for_function("() => typeof window.agyQaPane === 'function'")
+                if page.evaluate("() => typeof window.agyQaChip === 'function'"):
+                    result["chatMedia"] = check_chat_media(page, home, ffmpeg)
                 page.evaluate("([uri,size])=>agyQaPane(uri,size)",[png.as_uri(),png.stat().st_size])
                 assert page.get_by_test_id("media-mode-pan").get_attribute("aria-pressed")=="true"
                 layer = page.get_by_test_id("media-transform-layer")

@@ -58,15 +58,20 @@ class ModelPatchTests(unittest.TestCase):
         self.assertIn("model runtime passed", result.stdout)
 
     def test_installed_bundle_has_all_three_model_surfaces(self):
-        import renderer41, renderer42
+        import renderer41, renderer42, renderer43
         bundle=self._installed_bundle()
-        if renderer41.MARK in bundle or renderer42.MARK in bundle:
-            layout = renderer41 if renderer41.MARK in bundle else renderer42
-            patched=renderer42.transform(bundle, layout.model_rules())
+        patch = next((i for i, (mark, _, _) in enumerate(renderer43.PROFILES) if mark in bundle), None)
+        if renderer41.MARK in bundle or renderer42.MARK in bundle or patch is not None:
+            if patch is not None:
+                edits, react = renderer43.model_rules(patch), "I"
+            else:
+                layout = renderer41 if renderer41.MARK in bundle else renderer42
+                edits, react = layout.model_rules(), "H"
+            patched=renderer42.transform(bundle, edits)
             self.assertIn("conversationId:a.content.subagentView.childCascadeId,compact:!0",patched)
-            self.assertIn("H.createElement(agyActualModelBadge,{conversationId:a}))",patched)
-            self.assertIn("H.createElement(agyActualModelBadge,{conversationId:a,compact:!0})",patched)
-            self.assertIn("H.createElement(agyActualModelBadge,{conversationId:agyChild,compact:!0})",patched)
+            self.assertIn(react+".createElement(agyActualModelBadge,{conversationId:a}))",patched)
+            self.assertIn(react+".createElement(agyActualModelBadge,{conversationId:a,compact:!0})",patched)
+            self.assertIn(react+".createElement(agyActualModelBadge,{conversationId:agyChild,compact:!0})",patched)
             return
         patched = models.transform(bundle)
         self.assertIn('conversationId:a.content.subagentView.childCascadeId,compact:!0', patched)

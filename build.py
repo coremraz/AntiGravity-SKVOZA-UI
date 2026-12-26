@@ -17,6 +17,7 @@ import media
 import models
 import renderer41
 import renderer42
+import renderer43
 from contributions import compile_registry
 
 HERE = Path(__file__).resolve().parent
@@ -181,6 +182,7 @@ RENDERERS = (
     (models.CARD, UI_DEPENDENCIES, original_rules),
     (renderer41.MARK, renderer41.DEPENDENCIES, renderer41.rules),
     (renderer42.MARK, renderer42.DEPENDENCIES, renderer42.rules),
+    *renderer43.PROFILES,
 )
 
 
@@ -229,7 +231,7 @@ def build(install, target, manifests):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install", type=Path, default=Path(os.environ.get("LOCALAPPDATA", "."))/"Programs/antigravity")
-    parser.add_argument("--output", type=Path, default=HERE/"Desktop-r11")
+    parser.add_argument("--output", type=Path, default=HERE/"Desktop-r12")
     parser.add_argument("--plugin", action="append", default=[], type=Path, help="Local UI contribution manifest")
     args = parser.parse_args()
     try:

@@ -68,7 +68,8 @@ class AttachmentPatchTests(unittest.TestCase):
 
     def test_selector_creates_path_mentions_without_file_reads_or_uploads(self) -> None:
         bundle = _ui_source(self)
-        import renderer41, renderer42
+        import renderer41, renderer42, renderer43
+        patch = next((i for i, (mark, _, _) in enumerate(renderer43.PROFILES) if mark in bundle), None)
         if renderer41.MARK in bundle:
             codecs = bundle[bundle.index("var c2a="):bundle.index("function N2a(a,b=")]
             native_mention = bundle[bundle.index("function e7a(a,b)"):bundle.index("var f7a=a=>")]
@@ -81,6 +82,14 @@ class AttachmentPatchTests(unittest.TestCase):
             start = bundle.index("rf=(0,H.useCallback)(Tc=>") + len("rf=(0,H.useCallback)(")
             handle_paths = bundle[start:bundle.index(",[bd,df,xc])",start)]
             runtime, drop, _ = [after for _,after,*rest in renderer42.attachment_rules()]
+        elif patch is not None:
+            files = renderer43.bindings(patch)[0]
+            codecs = bundle[bundle.index("var "+files["J2a"]+"="):bundle.index(("function g5a(a,b=", "function j5a(a,b=")[patch])]
+            native_mention = bundle[bundle.index(("function D9a(a,b)", "function G9a(a,b)")[patch]):bundle.index(("var E9a=a=>", "var H9a=a=>")[patch])]
+            prefix = "nh=(0,I.useCallback)("
+            start = bundle.index(prefix + ("Yc=>", "Xc=>")[patch]) + len(prefix)
+            handle_paths = bundle[start:bundle.index(",[lf,Rf,bd])", start)]
+            runtime, drop, _ = [after for _,after,*rest in renderer43.attachment_rules(patch)]
         else:
             runtime,drop=attachments._PATH_SELECTOR,attachments._ROUTED_DROP
             codecs = bundle[bundle.index("var I_a="):bundle.index("function c0a(a,b=")]
@@ -92,6 +101,10 @@ class AttachmentPatchTests(unittest.TestCase):
             harness = renderer42.rename(harness,dict(qy="Cx",IC="qC",zc="Ac",H="I",Yy="ky",ac="yb",xQb="dVb",jj="Qh",BYb="ZZb",q="r"))
         elif renderer42.MARK in bundle:
             harness = renderer42.rename(harness,dict(qy="jy",IC="bD",zc="Ec",H="J",Yy="Uy",ac="Ib",xQb="GXb",jj="bd",BYb="n2b",q="r"))
+        elif patch is not None:
+            harness = renderer42.rename(harness, dict(qy=files["jy"], IC=files["bD"], H="J", ac="Ab",
+                zc=("Cc","Bc")[patch], Yy=("qz","pz")[patch], xQb=("r_b","u_b")[patch],
+                jj="lf", BYb=files["n2b"], q="r"))
         for name, value in [("CODECS",codecs),("MENTION",native_mention),("HANDLE",handle_paths),
                             ("RUNTIME",runtime),("DROP",drop)]:
             harness = harness.replace("/*"+name+"*/",value)

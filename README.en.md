@@ -22,27 +22,28 @@ You can also support the project directly with **USDT on Ethereum (ERC-20)**.
 
 | Platform | Download for x64 and ARM64 | Step-by-step guide |
 |---|---|---|
-| Windows | [Download ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r11/AntiGravity-SKVOZA-UI-r11-Windows.zip) | [Windows in English](docs/windows.en.md) |
-| macOS | [Download ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r11/AntiGravity-SKVOZA-UI-r11-macOS.zip) | [macOS in English](docs/macos.en.md) |
-| Linux | [Download TAR.GZ](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r11/AntiGravity-SKVOZA-UI-r11-Linux.tar.gz) | [Linux in English](docs/linux.en.md) |
+| Windows | [Download ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r12/AntiGravity-SKVOZA-UI-r12-Windows.zip) | [Windows in English](docs/windows.en.md) |
+| macOS | [Download ZIP](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r12/AntiGravity-SKVOZA-UI-r12-macOS.zip) | [macOS in English](docs/macos.en.md) |
+| Linux | [Download TAR.GZ](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r12/AntiGravity-SKVOZA-UI-r12-Linux.tar.gz) | [Linux in English](docs/linux.en.md) |
 
 Each archive includes an installer, an uninstaller and both language guides. The patch is for **Antigravity Desktop**. The separate Antigravity IDE is unsupported.
 
-**AutoPatch for Windows.** Extract the ZIP and open `AutoPatch.exe`. Click **Patch now** to apply the patch once. Turn on **AutoPatch** to apply it automatically after compatible updates. By default it checks Antigravity every minute and GitHub every 15 minutes. If it detects an update while you work, it waits for the app to exit. To switch from r8, r9 or r10, click **Upgrade AutoPatch to r11** in the new window. [Windows instructions](docs/windows.en.md#autopatch).
+**AutoPatch for Windows.** Extract the ZIP and open `AutoPatch.exe`. Click **Patch now** to apply the patch once. Turn on **AutoPatch** to apply it automatically after compatible updates. By default it checks Antigravity every minute and GitHub every 15 minutes. If it detects an update while you work, it waits for the app to exit. To switch from r8, r9, r10 or r11, click **Upgrade AutoPatch to r12** in the new window. [Windows instructions](docs/windows.en.md#autopatch).
 
 ![AutoPatch on Windows with the Russian locale](docs/autopatch.png)
 
 **Manual installation after an Antigravity update.** Quit the app and run the same `Install` again. Starting with r7, the installer checks the code the patch depends on. A version bump or repackaging is fine if that code is compatible. If a required section has changed, the installer reports the problem before replacing the app. Run `Check` to test compatibility without installing.
 
-Each version gets its own backup. `Uninstall` restores the original for the current version. This release supports the 2.40.0, 2.41.3 and 2.42.0 interfaces. You can keep a working installation. For 2.39.0, use [r5](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.39.0-r5).
+Each version gets its own backup. `Uninstall` restores the original for the current version. This release supports the 2.40.0, 2.41.3, 2.42.0, 2.43.0 and 2.43.1 interfaces. You can keep a working installation. For 2.39.0, use [r5](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.39.0-r5).
 
-**macOS** requires a valid Apple Development or Developer ID Application certificate with its private key in Keychain. Installation and rollback for r11 were tested on Windows x64. Linux, macOS and Windows ARM64 packages were built without runtime testing for this release.
+**macOS** requires a valid Apple Development or Developer ID Application certificate with its private key in Keychain. Installation and rollback for r12 were tested on Windows x64. Linux, macOS and Windows ARM64 packages were built without runtime testing for this release.
 
 ## Try it
 
 - Right-click a local file in a message. Open it in the default app, reveal it in the file manager, or copy its path. Copying a relative path is available when the chat has a known workspace.
+- Antigravity controls HTML preview in the side panel. If it shows source code, right-click the file link and choose **Open in default app**. This opens the page in your browser if it handles `.html` files.
 - Drop a file larger than 20 MiB or an unsupported binary into the composer. The chat gets a local file reference. Hold Alt (Option on Mac) while dropping a small file to attach it the same way.
 - Click an image in the main chat to use the right panel. In a subagent tab, hover for a thumbnail, click for QuickLook, and press Esc to return to the same spot. Scroll to zoom and drag with the left mouse button to pan.
 - Check the badge on the subagent card and tab. It uses recorded generation metadata. `≠` marks a different model family from the parent, and `↻` marks a model switch in the available steps. While the model is unknown, the current UI displays “Модель не указана” (model not reported).
 
-See the [build guide](docs/build.md) to modify the patch or rebuild the installers. Checksums are included in [release r11](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/r11).
+See the [build guide](docs/build.md) to modify the patch or rebuild the installers. Checksums are included in [release r12](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/r12).

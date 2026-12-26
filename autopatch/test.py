@@ -19,7 +19,8 @@ parser.add_argument("--github", action="store_true")
 parser.add_argument("--scheduler", action="store_true", help="register, inspect and remove an inert test task")
 parser.add_argument("--app", type=Path)
 args = parser.parse_args()
-archive = ROOT / "dist/AntiGravity-SKVOZA-UI-r11-Windows.zip"
+REVISION = 12
+archive = ROOT / f"dist/AntiGravity-SKVOZA-UI-r{REVISION}-Windows.zip"
 
 with tempfile.TemporaryDirectory() as work:
     base = Path(work)
@@ -27,7 +28,7 @@ with tempfile.TemporaryDirectory() as work:
     with zipfile.ZipFile(archive) as package:
         workers = [package.read(f"{archive.stem}/bin/patch-{arch}.exe") for arch in ("amd64", "arm64")]
         host = package.read(f"{archive.stem}/AutoPatch.exe")
-    compile_host(workers, test, 11, tests=True)
+    compile_host(workers, test, REVISION, tests=True)
     subprocess.run([test], check=True)
     if args.scheduler:
         subprocess.run([test, "--ignored", "temporary_schedule", "--nocapture"], check=True)
@@ -44,8 +45,8 @@ with tempfile.TemporaryDirectory() as work:
         env = dict(os.environ, LOCALAPPDATA=str(base), SKVOZA_TEST_HOME=str(base))
         env.pop("SKVOZA_WAIT_EXIT", None)
         (home / "target.txt").write_text(str(client), encoding="utf-8")
-        (home / "state.txt").write_text(f"0 0 0 0 {int(time.time())+800} 11")
-        (home / "revision.txt").write_text("11")
+        (home / "state.txt").write_text(f"0 0 0 0 {int(time.time())+800} {REVISION}")
+        (home / "revision.txt").write_text(str(REVISION))
 
         def tick(result):
             # Simulate the next application deadline without sleeping a minute.
