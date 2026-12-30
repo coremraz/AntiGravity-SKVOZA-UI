@@ -112,6 +112,10 @@ def smoke(desktop, menu_image=None):
                         "-frames:v","1",str(png)], check=True)
         with png.open("ab") as file:
             file.truncate(24*1024*1024)
+        screenshot = home/"subagent screenshot #1.png"
+        subprocess.run([ffmpeg,"-loglevel","error","-f","lavfi","-i","testsrc2=s=2880x1800",
+                        "-frames:v","1",str(screenshot)], check=True)
+        assert screenshot.stat().st_size < 20*1024*1024
         proc = subprocess.Popen([str(executable), "--user-data-dir="+str(profile),
                 "--remote-debugging-address=127.0.0.1","--remote-debugging-port=0","--headless",
                 "--proxy-server=http://127.0.0.1:9","--proxy-bypass-list=localhost;127.0.0.1"],
@@ -233,6 +237,29 @@ def smoke(desktop, menu_image=None):
                 assert page.locator(".agy-file-overlay").is_hidden()
                 assert page.evaluate("document.activeElement.id")== "agy-qa-clip"
                 result["overlayAndFocus"]=True
+                # Exercise a normal image in QuickLook under Desktop's actual
+                # img-src policy. A 384px hover thumbnail is not a full preview.
+                chip=page.locator("#agy-qa-clip")
+                chip.evaluate("(el, uri) => el.dataset.fileUri=uri", screenshot.as_uri())
+                chip.click()
+                picture=page.locator(".agy-file-stage img")
+                picture.wait_for(timeout=5000)
+                dims=picture.evaluate("""async el=>{
+                  await el.decode();
+                  return [el.naturalWidth,el.naturalHeight,el.src.split(':')[0]];
+                }""")
+                assert dims==[2880,1800,"blob"], dims
+                result["quickLookPng"]=dims
+                page.evaluate("""() => {
+                    window.releasedUrls=[];
+                    const revoke=URL.revokeObjectURL.bind(URL);
+                    URL.revokeObjectURL=url=>{releasedUrls.push(url); revoke(url)};
+                }""")
+                url=picture.get_attribute("src")
+                page.keyboard.press("Space")
+                assert page.locator(".agy-file-overlay").is_hidden()
+                assert page.evaluate("url=>releasedUrls.includes(url)",url)
+                assert page.evaluate("document.activeElement.id")=="agy-qa-clip"
                 # Exercise the shipped native viewer and its real pan controls in this
                 # disposable profile. Only expose lexical functions on the test reload.
                 probe = """window.agyQaPane=async function(uri,size){

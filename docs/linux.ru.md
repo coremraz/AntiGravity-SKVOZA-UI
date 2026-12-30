@@ -5,11 +5,11 @@
 ## Установка
 
 1. Найдите папку официального **Antigravity Desktop**. Внутри должны быть исполняемый файл `antigravity` и `resources/app.asar`. Архив патча подходит для x86_64 и aarch64. Нужны права записи в родительский каталог приложения и место ещё для одной копии.
-2. Скачайте `AntiGravity-SKVOZA-UI-r12-Linux.tar.gz`. Откройте терминал в папке загрузки и распакуйте архив отдельно от самого приложения. [Скачать архив](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r12/AntiGravity-SKVOZA-UI-r12-Linux.tar.gz)
+2. Скачайте `AntiGravity-SKVOZA-UI-r13-Linux.tar.gz`. Откройте терминал в папке загрузки и распакуйте архив отдельно от самого приложения. [Скачать архив](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r13/AntiGravity-SKVOZA-UI-r13-Linux.tar.gz)
 
    ```sh
-   tar -xzf AntiGravity-SKVOZA-UI-r12-Linux.tar.gz
-   cd AntiGravity-SKVOZA-UI-r12-Linux
+   tar -xzf AntiGravity-SKVOZA-UI-r13-Linux.tar.gz
+   cd AntiGravity-SKVOZA-UI-r13-Linux
    ```
 
 3. Сохраните работу и полностью завершите Antigravity, включая процесс в системном трее. Выполните `./Install.sh`. Если вы распаковали клиент в собственную папку, сразу укажите её. Замените путь в примере на свой.
@@ -21,6 +21,8 @@
 4. Дождитесь `UI patch installed`. Запустите Antigravity обычным способом. Нажмите правой кнопкой на локальную файловую ссылку в чате — в меню появится **Show in file manager**. Для миниатюр изображений нужен `gdk-pixbuf-thumbnailer`. Проверить его наличие можно командой `command -v gdk-pixbuf-thumbnailer`.
 
 ## Проверка без установки
+
+**Обновление QuickLook до r13.** Если на текущую версию Antigravity уже установлен старый патч, полностью закройте приложение. Из распакованного архива r13 запустите `Uninstall.sh`, дождитесь сообщения `Original Antigravity restored` и запустите `Install.sh`. При ошибке восстановления остановитесь и сохраните резервную копию.
 
 **После обновления Antigravity** полностью закройте приложение и снова запустите `Install.sh`. Установщик проверяет нужные участки кода и хранит отдельную резервную копию для каждой версии. Номер версии сам по себе не мешает установке. Выпуск поддерживает интерфейсы 2.40.0, 2.41.3, 2.42.0, 2.43.0 и 2.43.1. Для 2.39.0 используйте [r5](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.39.0-r5).
 

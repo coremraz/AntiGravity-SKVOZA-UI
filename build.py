@@ -100,7 +100,12 @@ def shell_rules(*, in_place):
             electron_1.ipcRenderer.invoke('local-ui:file', action, path, option, root);
         electronNativeAPI.fileActions = {
             inspect: (path, option) => fileCall('inspect', path, option),
-            openPreview: path => fileCall('preview', path),
+            openPreview: async path => {
+                const asset = await fileCall('preview', path);
+                if (!asset.bytes) return asset;
+                const { bytes, mime } = asset;
+                return { url: URL.createObjectURL(new Blob([bytes], { type: mime })), mime };
+            },
             open: path => navigator.userActivation.isActive
                 ? fileCall('open', path) : Promise.reject(Error('Select Open from the file menu')),
             reveal: path => fileCall('reveal', path),
@@ -231,7 +236,7 @@ def build(install, target, manifests):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install", type=Path, default=Path(os.environ.get("LOCALAPPDATA", "."))/"Programs/antigravity")
-    parser.add_argument("--output", type=Path, default=HERE/"Desktop-r12")
+    parser.add_argument("--output", type=Path, default=HERE/"Desktop-r13")
     parser.add_argument("--plugin", action="append", default=[], type=Path, help="Local UI contribution manifest")
     args = parser.parse_args()
     try:

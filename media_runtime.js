@@ -78,7 +78,7 @@
   }
   function formatSize(value) { if (!Number.isFinite(value)) return ""; const units = ["B", "KB", "MB", "GB", "TB"]; let size = value, index = 0; while (size >= 1024 && index < units.length - 1) { size /= 1024; index += 1; } return `${size.toFixed(index ? 1 : 0)} ${units[index]}`; }
   function metadata(info) { return [formatSize(info?.size), info?.width && info?.height ? `${info.width}×${info.height}` : "", info?.duration ? `${Math.floor(info.duration / 60)}:${String(Math.round(info.duration % 60)).padStart(2, "0")}` : ""].filter(Boolean).join(" · "); }
-  async function inspect(path) { try { return await api()?.inspect?.(path) || { path, name: path.split(/[\\/]/).pop() }; } catch { return { path, name: path.split(/[\\/]/).pop(), kind: "other" }; } }
+  async function inspect(path, option) { try { return await api()?.inspect?.(path, option) || { path, name: path.split(/[\\/]/).pop() }; } catch { return { path, name: path.split(/[\\/]/).pop(), kind: "other" }; } }
   async function preview(path) { try { const result = await (api()?.preview?.(path) || api()?.openPreview?.(path)); return typeof result === "string" ? { url: result } : result || {}; } catch { return {}; } }
   function removeTransient() { document.querySelectorAll(".agy-file-popover,.agy-file-menu").forEach(element => element.remove()); }
   function showError(error) {
@@ -97,7 +97,15 @@
   overlay.innerHTML = '<section class="agy-file-dialog" role="dialog" aria-modal="true"><header class="agy-file-toolbar"><span></span><button data-action="copy">Copy path</button><button data-action="reveal">Explorer</button><button data-action="tab">Open tab</button><button data-action="close">Close</button></header><main class="agy-file-stage"></main><button class="agy-file-nav agy-file-prev">←</button><button class="agy-file-nav agy-file-next">→</button></section>';
   document.body.append(overlay);
   overlay.querySelector(".agy-file-dialog").className += " " + surface;
-  function stage() { const element = overlay.querySelector(".agy-file-stage"); element.replaceChildren(); return element; }
+  function releasePreview(url) {
+    if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+  }
+  function stage() {
+    const element = overlay.querySelector(".agy-file-stage");
+    releasePreview(element.querySelector("img")?.src);
+    element.replaceChildren();
+    return element;
+  }
   function applyTransform() { const picture = overlay.querySelector("img"); if (picture) picture.style.transform = `translate(${state.pan.x}px,${state.pan.y}px) scale(${state.zoom})`; }
   function close() { const origin=state.returnFocus; stopPan(); state.generation++; state.active=null; state.opener=null; overlay.hidden=true; stage(); if(origin?.isConnected)origin.focus({preventScroll:true}); }
   function gallery(delta) {
@@ -115,9 +123,10 @@
   async function render(path) {
     stopPan(); stage();
     const generation = ++state.generation; state.active = path; state.zoom = 1; state.pan = { x: 0, y: 0 };
-    const [info, asset] = await Promise.all([inspect(path), preview(path)]);
+    // Don't wait for the OS thumbnailer on every gallery navigation.
+    const info = await inspect(path, { metadataOnly: true });
     if (generation !== state.generation || overlay.hidden) return;
-    const viewer = stage(), url = asset.url || asset.previewUrl || info.previewUrl;
+    const viewer = stage();
     const kind = info.kind || (image.test(path) ? "image" : video.test(path) ? "video" : audio.test(path) ? "audio" : "other");
     const providers = pluginItems("previewProviders", path).map(item => item.action);
     overlay.querySelector(".agy-file-toolbar span").textContent = `${info.name || path.split(/[\\/]/).pop()}${metadata(info) ? ` · ${metadata(info)}` : ""}`;
@@ -129,7 +138,36 @@
       viewer.textContent = "This preview provider only supports a different media type";
       return;
     }
-    if (url && kind === "image") { const node = new Image(); node.draggable = false; node.src = url; node.alt = info.name || "Preview"; viewer.append(node); return; }
+    const asset = await preview(path);
+    if (generation !== state.generation || overlay.hidden) {
+      releasePreview(asset.url);
+      return;
+    }
+    const url = asset.url || asset.previewUrl;
+    if (kind === "image") {
+      const node = new Image();
+      node.draggable = false;
+      node.alt = info.name || "Preview";
+      const failed = () => {
+        if (generation !== state.generation || node.parentElement !== viewer) return;
+        releasePreview(node.src);
+        viewer.textContent = "Could not load this image. Try Open tab.";
+      };
+      const fallback = async () => {
+        if (generation !== state.generation || node.parentElement !== viewer) return;
+        const thumb = info.previewUrl || (await inspect(path)).previewUrl;
+        if (generation !== state.generation || node.parentElement !== viewer) return;
+        if (!thumb || thumb === url) return failed();
+        releasePreview(node.src);
+        node.onerror = failed;
+        node.src = thumb;
+      };
+      viewer.append(node);
+      node.onerror = fallback;
+      if (url) node.src = url;
+      else void fallback();
+      return;
+    }
     if (url && kind === "video") { const node = document.createElement("video"); node.src = url; node.controls = true; node.autoplay = true; viewer.append(node); return; }
     if (url && kind === "audio") { const node = document.createElement("audio"); node.src = url; node.controls = true; node.autoplay = true; viewer.append(node); return; }
     viewer.textContent = "QuickLook is unavailable for this file";

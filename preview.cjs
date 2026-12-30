@@ -46,6 +46,30 @@ function rangeOf(header, size) {
   return start <= end && start < size ? { start, end, partial: true } : null;
 }
 
+function sameFile(stat, expected) {
+  return stat.isFile() && stat.dev === expected.dev && stat.ino === expected.ino &&
+    stat.size === expected.size && stat.mtimeMs === expected.mtimeMs;
+}
+
+// Only called for ordinary, size-limited raster images. Read from the same
+// descriptor we checked and never grow the buffer if a writer appends data.
+async function imageBytes(file, expected) {
+  const handle = await fs.open(file, 'r');
+  try {
+    if (!sameFile(await handle.stat(), expected)) throw Error('Image changed');
+    const bytes = new Uint8Array(expected.size);
+    for (let offset = 0; offset < bytes.length;) {
+      const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+      if (!bytesRead) throw Error('Incomplete image');
+      offset += bytesRead;
+    }
+    if (!sameFile(await handle.stat(), expected)) throw Error('Image changed');
+    return bytes.buffer;
+  } finally {
+    await handle.close();
+  }
+}
+
 async function mediaResponse(req, grant) {
   if (!grant) return new Response(null, { status: 404 });
   if (!['GET', 'HEAD'].includes(req.method)) return new Response(null, { status: 405 });
@@ -53,8 +77,7 @@ async function mediaResponse(req, grant) {
   try {
     handle = await fs.open(grant.file, 'r');
     const stat = await handle.stat();
-    if (!stat.isFile() || stat.dev !== grant.dev || stat.ino !== grant.ino ||
-        stat.size !== grant.size || stat.mtimeMs !== grant.mtimeMs) {
+    if (!sameFile(stat, grant)) {
       return new Response(null, { status: 410 });
     }
     const span = rangeOf(req.headers.get('range'), stat.size);
@@ -174,6 +197,8 @@ function registerFileActions(electron, { isLocalHubTopFrame, baseUrl, useWsl }) 
         ['image/tiff','image/heic'].includes(mime))) {
       return { url: await thumbnail(1600), mime: 'image/png' };
     }
+    // Hub's img-src accepts blob: but does not allow the media scheme.
+    if (kind === 'image') return { bytes: await imageBytes(resolved, stat), mime };
     return { url: remember(event.sender, origin, resolved, stat, mime), mime };
   });
 }

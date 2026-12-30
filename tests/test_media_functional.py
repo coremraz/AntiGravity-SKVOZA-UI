@@ -44,6 +44,43 @@ def window_released(page):
 
 
 class FileUiTests(unittest.TestCase):
+    def test_quicklook_fallback_and_stale_blob_cleanup(self):
+        with sync_playwright() as p:
+            browser = launch(p.chromium)
+            page = page_with_runtime(browser)
+            page.evaluate("""() => {
+              const api = window.electronNative.fileActions;
+              window.released=[];
+              const revoke = URL.revokeObjectURL.bind(URL);
+              URL.revokeObjectURL = url=>{released.push(url);revoke(url)};
+              api.openPreview=async()=>({url:URL.createObjectURL(new Blob(['bad image']))});
+            }""")
+            page.click("#one-a")
+            picture = page.locator(".agy-file-stage img")
+            page.wait_for_function("() => document.querySelector('.agy-file-stage img')?.naturalWidth === 1")
+            assert picture.get_attribute("src") == PIXEL
+            assert page.evaluate("released.length") == 1
+            page.evaluate("""() => {
+              const api = window.electronNative.fileActions;
+              api.openPreview=()=>new Promise(resolve=>window.finish=()=>resolve({url:URL.createObjectURL(new Blob())}));
+            }""")
+            page.keyboard.press("ArrowRight")
+            page.wait_for_function("() => !!window.finish")
+            page.keyboard.press("Escape")
+            page.evaluate("finish()")
+            page.wait_for_function("() => released.length === 2")
+            assert picture.count() == 0
+            assert page.locator(".agy-file-overlay").is_hidden()
+            page.evaluate("""() => {
+              const api = window.electronNative.fileActions;
+              api.openPreview=async()=>({url:'data:image/png;base64,AA=='});
+              api.inspect=async()=>({kind:'image',previewUrl:'data:image/png;base64,AQ=='});
+            }""")
+            page.click("#one-a")
+            page.locator(".agy-file-stage").get_by_text("Could not load this image",exact=False).wait_for(timeout=3000)
+            assert picture.count() == 0
+            browser.close()
+
     def test_main_keeps_native_click_and_subagent_drag_releases(self):
         with sync_playwright() as p:
             browser = launch(p.chromium)

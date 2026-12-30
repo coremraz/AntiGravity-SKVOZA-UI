@@ -19,7 +19,7 @@ parser.add_argument("--github", action="store_true")
 parser.add_argument("--scheduler", action="store_true", help="register, inspect and remove an inert test task")
 parser.add_argument("--app", type=Path)
 args = parser.parse_args()
-REVISION = 12
+REVISION = 13
 archive = ROOT / f"dist/AntiGravity-SKVOZA-UI-r{REVISION}-Windows.zip"
 
 with tempfile.TemporaryDirectory() as work:

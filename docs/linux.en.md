@@ -5,11 +5,11 @@
 ## Install
 
 1. Locate your stock **Antigravity Desktop** directory. It contains the `antigravity` executable and `resources/app.asar`. The patch archive supports x86_64 and aarch64. You need permission to write to the parent directory and free space for one more copy of the app.
-2. Download `AntiGravity-SKVOZA-UI-r12-Linux.tar.gz`. Open a terminal in the download directory and extract the archive outside the application. [Download the archive](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r12/AntiGravity-SKVOZA-UI-r12-Linux.tar.gz)
+2. Download `AntiGravity-SKVOZA-UI-r13-Linux.tar.gz`. Open a terminal in the download directory and extract the archive outside the application. [Download the archive](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/download/r13/AntiGravity-SKVOZA-UI-r13-Linux.tar.gz)
 
    ```sh
-   tar -xzf AntiGravity-SKVOZA-UI-r12-Linux.tar.gz
-   cd AntiGravity-SKVOZA-UI-r12-Linux
+   tar -xzf AntiGravity-SKVOZA-UI-r13-Linux.tar.gz
+   cd AntiGravity-SKVOZA-UI-r13-Linux
    ```
 
 3. Save your work and quit Antigravity, including the system tray process. Run `./Install.sh`. If you extracted the client to a custom directory, supply it explicitly. Replace the example path with your installation.
@@ -21,6 +21,8 @@
 4. Wait for `UI patch installed`, then launch Antigravity as usual. Right-click a local file link in chat and look for **Show in file manager**. Image thumbnails use `gdk-pixbuf-thumbnailer`. Check availability with `command -v gdk-pixbuf-thumbnailer`.
 
 ## Check without installing
+
+**Upgrading QuickLook to r13.** If the current version of Antigravity already has an older patch, quit the app completely. From the extracted r13 archive, run `Uninstall.sh`, wait for `Original Antigravity restored`, then run `Install.sh`. If restoration fails, stop and keep the backup.
 
 **After an Antigravity update**, quit the app and run `Install.sh` again. The installer checks the code it needs and keeps a separate backup for each app version. A version bump alone will not block installation. This release supports the 2.40.0, 2.41.3, 2.42.0, 2.43.0 and 2.43.1 interfaces. For 2.39.0, use [r5](https://github.com/coremraz/AntiGravity-SKVOZA-UI/releases/tag/v2.39.0-r5).
 

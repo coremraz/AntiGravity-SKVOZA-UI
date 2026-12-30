@@ -71,6 +71,15 @@ test('bridge binds streams to their Hub, limits content and confirms opening in 
   const allowed=new Request(url,{headers:{range:'bytes=0-0'}});
   Object.defineProperty(allowed,'initiatorOrigin',{value:origin});
   assert.equal(await (await stream(allowed)).text(),'t');
+  const picture=path.join(dir,'sample.png');
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  await fs.writeFile(picture,png);
+  const image=await handler(main,'preview',picture);
+  assert.equal(image.mime,'image/png');
+  assert.deepEqual(Buffer.from(image.bytes),png);
+  assert.equal(image.url,undefined);
+  await assert.rejects(handler({...main,top:false},'preview',picture));
+  assert.equal((await handler(main,'preview',unknown)).url,null);
   assert.equal(typeOf('render.blend').kind,'other');
   assert.equal(typeOf('active.svg').kind,'other');
   assert.throws(()=>localPath('https://elsewhere/clip'));
